@@ -630,7 +630,7 @@ const FORMS = {
     const f = S.F.gbrand;
     return `<h3>付給哪個品牌？</h3>
       <div class="chips">${S.B.brands.map((x, i) => chip(f.brand === x.name, 'pickIdx', 'gbrand.brand|brands|' + i, esc(x.name))).join('')}</div>
-      ${field('gbrand.amount', '金額（目前所有品牌合計應付 ' + money(S.B.close.payable) + '）', inp('gbrand.amount', 'number', f.amount, 'big', '0'))}
+      ${field('gbrand.amount', (() => { const x = (S.B.close.payableBy || []).find((y) => y.brand === f.brand); return x ? '金額（' + f.brand + ' 目前應付 ' + money(x.amount) + '）' : '金額（目前所有品牌合計應付 ' + money(S.B.close.payable) + '）'; })(), inp('gbrand.amount', 'number', f.amount, 'big', '0'))}
       <div><p class="lab">用哪裡的錢付？</p><div class="chips">${payAccs().map((a) => chip(f.account === a.name, 'set', 'gbrand.account|' + a.name, esc(a.name), 'sq')).join('')}</div></div>
       ${accScope(f.account) === '個人' ? '<div class="hint">用個人的錢付，會自動記成「代墊」，之後店再還。</div>' : ''}
       ${dateNote(f, 'gbrand')}`;
@@ -991,7 +991,8 @@ function monthPage(){
       ${kv('＝ ' + head, money(Math.abs(o.net)), 'b')}
       ${o.net && S.anchor !== 'owe' ? `<button type="button" class="chip sq" data-a="mgo" data-v="owe">記一筆「${o.net < 0 ? '代墊歸還' : '個人帳戶轉回店裡'}」</button>` : ''}</div>${f('owe')}
     <div class="blk2"><b>付代售品牌貨款</b>${kv('目前應付（所有品牌合計）', money(c.payable))}
-      ${c.payable && S.anchor !== 'pay' ? '<button type="button" class="chip sq" data-a="mgo" data-v="pay">記一筆付款</button>' : ''}</div>${f('pay')}
+      ${(c.payableBy || []).map((x) => `<div class="kv" style="align-items:center;gap:8px"><small style="flex:1">${esc(x.brand)}　<b>${money(x.amount)}</b></small>${S.anchor === 'pay' && S.F.gbrand.brand === x.brand ? '' : `<button type="button" class="chip sq" data-a="payBrand" data-v="${esc(x.brand)}">✓ 付了</button>`}</div>`).join('')}
+      ${c.payable && S.anchor !== 'pay' ? '<button type="button" class="chip sq" data-a="mgo" data-v="pay">記一筆付款（自己填）</button>' : ''}</div>${f('pay')}
     <div class="blk2"><b>營業稅</b>${kv(per(v.period) + ' 累計應提', money(v.accrued))}
       <small>這一期在 ${v.deadline.replace(/-/g, '/')} 前申報${v.isFiling && v.prevDue ? `；上一期 ${per(v.prevPeriod)} 應繳 ${money(v.prevDue)}${v.paidThisMonth ? '，已記繳納 ' + money(v.paidThisMonth) : '，還沒記繳納'}` : ''}</small>
       ${taxLeft && S.anchor !== 'tax' ? `<button type="button" class="chip sq" data-a="mgo" data-v="tax">記一筆繳稅 ${money(taxLeft)}</button>` : ''}</div>${f('tax')}
@@ -1713,6 +1714,7 @@ const H = {
     S.busy = false; render();
   },
   rgo(i){ const x = (S.B.routine || [])[+i]; if (!x) return; goTask(x, 'r' + i); render(); },
+  payBrand(v){ const x = (S.B.close.payableBy || []).find((y) => y.brand === v); if (!x) return; goTask({ go: 'pay' }, 'pay'); Object.assign(S.F.gbrand, { brand: x.brand, amount: x.amount }); render(); },   // 點品牌旁的「付了」：品牌和金額自動帶好，確認帳戶後記下
   mgo(v){ const c = S.B.close; goTask(v === 'owe' ? { go: 'owe' } : v === 'pay' ? { go: 'pay' } : { go: 'tax', amount: Math.max(0, c.vat.prevDue - c.vat.paidThisMonth) }, v); render(); },
   aopen(id){ if (S.anchor === id) { S.anchor = ''; S.action = ''; S.ctx = ''; render(); return; } initForms(); S.editing = null; S.ctx = 'pg'; S.gcats = null; S.anchor = id; S.action = id; if (MGROUP[id]) initMonthly(); render(); },
   async pause(){ const v = !S.B.paused; try { await api({ action: 'setPaused', paused: v }); await boot(true); toast(v ? '已暫停月初撥存' : '已開始月初撥存，本月例行會出現「月初撥存」'); } catch(e){ toast(e.message); } render(); },
