@@ -1873,7 +1873,7 @@ const LIVE = (id) => id.indexOf('m.') === 0 || id.indexOf('ord.o_') === 0 || id 
 function onDate(el){ setPath(el.dataset.in, el.value); const n = document.getElementById('course-note'); if (n && S.F.course) n.textContent = courseNote(S.F.course); const c = document.getElementById('collab-note'); if (c && S.F.collab) c.textContent = collabNote(S.F.collab); }
 document.addEventListener('input', (e) => { const el = e.target; if (!el.dataset || !el.dataset.in) return; if (el.type === 'date') return onDate(el); setPath(el.dataset.in, el.value); if (LIVE(el.dataset.in)) render(); });
 document.addEventListener('focusout', (e) => { if (!S.pDirty) return; const r = e.relatedTarget; if (r && r.classList && r.classList.contains('pin')) return; S.pDirty = false; setTimeout(render, 0); });
-document.addEventListener('change', (e) => { const el = e.target; if (el.dataset && el.dataset.in && el.type === 'date') onDate(el);
+document.addEventListener('change', (e) => { const el = e.target; if (el.dataset && el.dataset.in && el.type === 'date') { onDate(el); if (el.dataset.in === 'sale.date') render(); }   // 銷售改日期：12/1 調價前後的價格要跟著換
   if (el.dataset && el.dataset.bf) {   // 物料數量：工廠存貨、現有庫存、已訂
     const [row, f, vid] = el.dataset.bf.split('|'); const b = S.P.bom.find((x) => String(x.row) === row); if (!b) return;
     const map = { have: 'hv', stock: 'sv', ordered: 'ov' }, val = num(el.value);
