@@ -305,7 +305,7 @@ function reconTargets(){
     if (st.group) {
       if (seen[st.group]) return; seen[st.group] = 1;
       const members = S.B.stores.filter((x) => x.group === st.group);
-      out.push({ key: 'G:' + st.group, group: st.group, label: st.group + '（' + members.map((x) => x.name.replace(st.group, '').trim()).join('＋') + '）', members, cfg: st });
+      out.push({ key: 'G:' + st.group, group: st.group, label: st.group + '（' + members.map((x) => x.name.replace(st.group, '').trim()).join('＋') + '＋官網）', members, cfg: st });
     } else out.push({ key: st.name, group: '', label: st.name, members: [st], cfg: st });
   });
   return out;
@@ -335,7 +335,7 @@ const ALLCATS = ['正裝', '針管組', '單支針管', '分裝瓶'];
 const ACTIONS = [
   { id: 'sale', label: '商品銷售', sub: '店內・官網', quick: true },
   { id: 'course', label: '課程收款', sub: '先收全額', quick: true },
-  { id: 'expense', label: '支出', sub: '運費・樣品・個人', quick: true },
+  { id: 'expense', label: '支出', sub: '運費・樣品・原料', quick: true },
   { id: 'consign', label: '代售', sub: '寄賣品牌賣出', quick: true },
   { id: 'collab', label: '品牌合作', sub: '顧問・企劃費・報名抽成', quick: true },
   { id: 'adjust', label: '庫存調整', sec: 'goods' }, { id: 'split', label: '分裝', sec: 'goods' }, { id: 'gift', label: '贈品・公關品', sec: 'goods' },
@@ -459,7 +459,7 @@ const FORMS = {
       : f.scope === '個人' && accScope(f.account) === '店務' ? '個人開銷從店的帳戶付出，等於直接從店裡拿錢。比較乾淨的做法：先發薪水到個人帳戶，再從個人帳戶付。' : '';
     const ship = S.gk === 'out:ship' && only;
     return `<h3>${!only ? '支出' : ship ? '寄什麼、用哪家？' : S.gk === 'out:tax' ? '繳營業稅' : S.glabel || '支出'}</h3>
-      ${only ? '' : `<div class="grid g2">${chip(f.scope === '店務', 'set', 'expense.scope|店務', '店務', 'sq')}${chip(f.scope === '個人', 'set', 'expense.scope|個人', '個人', 'sq')}</div>`}
+      ${only || f.scope !== '個人' ? '' : `<div class="hint">這是以前記的個人支出。個人花費之後改記在 Esme 的個人記帳；如果其實是店的支出，切到「店務」改分類。</div><div class="grid g2">${chip(f.scope === '店務', 'set', 'expense.scope|店務', '店務', 'sq')}${chip(f.scope === '個人', 'set', 'expense.scope|個人', '個人', 'sq')}</div>`}
       ${ship ? '<div class="hint">這裡記「寄出去」的運費。廠商寄貨給我們的運費，記在「店裡其他開銷 › 收貨運費」。</div>' : ''}
       ${only && S.gcats.length < 2 ? '' : groups.filter((g) => g[1].length).map(([g, names]) => `<div>${only ? '' : `<p class="lab">${g}</p>`}<div class="chips">${names.map((n) => chip(f.category === n, 'set', 'expense.category|' + n, esc(n))).join('')}</div></div>`).join('')}
       ${f.category === '收貨運費' ? '<div class="hint">廠商、淘寶寄貨給我們時付的運費記在這裡，對象填哪家廠商。</div>' : ''}
@@ -515,7 +515,7 @@ const FORMS = {
     const months = [-2, -1, 0].map((d) => addMonth(curMonth(), d));
     const head = `<h3>寄售對帳／收款</h3>
       ${S.ctx === 'g' || S.ctx === 'cls' ? '' : `<div class="grid g2">${chip(f.mode === '對帳', 'set', 'recon.mode|對帳', '對帳（報表到了）', 'sq')}${chip(f.mode === '收款', 'set', 'recon.mode|收款', '收款（錢到了）', 'sq')}</div>`}
-      <div class="grid g2">${T.map((x, i) => chip(f.store === x.key, 'reconT', i, esc(x.label), 'sq')).join('')}</div>
+      <div class="grid g2">${T.map((x, i) => chip(f.store === x.key, 'reconT', i, x.group ? `<span style="display:block;line-height:1.3">${esc(x.group)}<small style="display:block;font-size:12px;opacity:.85;font-weight:400">${esc(x.label.slice(x.group.length))}</small></span>` : esc(x.label), 'sq')).join('')}</div>
       <div><p class="lab">銷售月份（收入算在這個月，不是收款日）</p><div class="grid g3">${months.map((m) => chip(f.salesMonth === m, 'set', 'recon.salesMonth|' + m, m.replace('-', ' / '), 'sq')).join('')}</div></div>`;
     if (f.mode === '收款') {
       const loans = (S.B.loans || []).filter((l) => l.owed > 0), L0 = loans[0];
@@ -524,8 +524,8 @@ const FORMS = {
         <div><p class="lab">收進哪個帳戶</p><div class="chips">${recvAccs().map((a) => chip(f.account === a.name, 'set', 'recon.account|' + a.name, esc(a.name), 'sq')).join('')}</div></div>
         <div class="sum"><span class="lab" style="margin:0">收款會沖銷「寄售應收未收」，不會重複算成收入。</span></div>${dateNote(f, 'recon')}`;
     }
-    const multi = tg.members.length > 1;
-    const short = (x) => multi ? x.name.replace(tg.group, '').trim() : '';
+    const multi = false;   // 12/7：ASA 的報表分不出桃園、台中、官網，合併成一欄照報表總數填
+    const short = (x) => '';
     let rows = '';
     ALLCATS.forEach((c) => { const ps = byCat(c); if (!ps.length) return;
       const n = ps.reduce((t, p) => t + tg.members.reduce((a, _, i) => a + (f.q[i + ':' + p.id] || 0), 0), 0);
@@ -541,7 +541,7 @@ const FORMS = {
     const coupon = fullQty ? `<div class="promo"><div><div class="t">正裝折抵券</div><b>${money(cv)} ／張</b><div class="lab" style="margin:0">報表上用了幾張就填幾張。抽成照折完的價格算</div></div><div class="row" style="border:0;padding:0"><span class="nm"><span>使用張數</span><small>${f.coupons ? '折抵 ' + money(off) : '沒有使用'}</small></span>${stepper('rcoupon', 'n', f.coupons || 0)}</div></div>` : '';
     const ours = st.group && st.threshold && gross >= st.threshold && st.rateAfter !== null ? st.rateAfter : st.rate || 0.6;
     const comm = gross * (1 - ours);
-    const gnote = multi ? `${esc(tg.label)} 合併成一筆對帳。當月合計滿 ${money(st.threshold)}，整筆改為我方 ${Math.round((st.rateAfter || 0) * 10)} 成。件數依報表填在各店，庫存會從各店分別扣；報表沒分店的話，全部填在其中一家也可以。`
+    const gnote = tg.members.length > 1 ? `${esc(tg.group)} 的報表是桃園、台中、官網的合計，照報表的總數填就好。當月合計滿 ${money(st.threshold)}，整筆改為我方 ${Math.round((st.rateAfter || 0) * 10)} 成。`
       : st.group ? `${esc(st.group)} 各店合併計算門檻，這裡只用本筆試算，月報會用合併金額重算。` : '每個品項分開記，系統會從這家的寄售庫存逐項扣掉。';
     return head + `<div>${rows}</div>${coupon}${invChips('recon', f)}
       <div class="sum">${off ? `<div class="kv s"><span>原價合計</span><span>${money(list)}</span></div><div class="kv s"><span>折抵券 ×${f.coupons}</span><span>−${money(off)}</span></div>` : ''}<div class="kv"><span>銷售總額</span><span>${money(gross)}</span></div><div class="kv"><span>對方抽成（我方 ${Math.round(ours * 10)} 成）</span><span>−${money(comm)}</span></div><div class="kv b in-c"><span>應收金額</span><span>${money(gross - comm)}</span></div><span class="lab" style="margin:0">${gnote}</span></div>
@@ -1001,7 +1001,7 @@ function monthPage(){
 
 /* ───────── Essen：進階記帳 ───────── */
 const ADV = [['settleIn', '錢進帳', '現金存銀行、LINE Pay、官網撥款'], ['settleOwe', '個人帳戶和店的往來', '轉回店裡、代墊歸還'], ['settlePay', '付款與繳稅', '代售品牌貨款、營業稅'], ['transfer', '其他轉帳', '期初資金、業主投入、薪資'], ['bills', '繳費', '從固定支出預留付'], ['monthly', '月初撥存', '']];
-const FULL = [['sale', '商品銷售（含官網）'], ['course', '課程收款'], ['expense', '支出（含個人）'], ['consign', '代售'], ['collab', '品牌合作']];
+const FULL = [['sale', '商品銷售（含官網）'], ['course', '課程收款'], ['expense', '支出'], ['consign', '代售'], ['collab', '品牌合作']];
 function advNote(){
   const t = S.F.transfer && S.F.transfer.category;
   return ({ settleIn: 'Esme 用「收到錢 › 便利配或藍新撥款進來」記，系統會自動換成這裡的紀錄。這裡留給一次記好幾筆、或修正用。',
@@ -1021,7 +1021,7 @@ function advPage(){
   }
   const fullOn = FULL.some((x) => x[0] === S.anchor);
   return `<div class="card">${back('')}<h3>進階記帳</h3><p class="lab" style="margin:0">原本「店內資金」的卡片，修帳或特殊情況時用。每張上面會說平常改從哪裡記。</p>${rows}
-    <p class="lab" style="margin:6px 0 0">完整表單（有官網訂單、個人支出、代售等全部選項）</p>
+    <p class="lab" style="margin:6px 0 0">完整表單（有官網訂單、代售等全部選項）</p>
     <div class="chips">${FULL.map(([id, l]) => chip(S.anchor === id, 'aopen', id, l, 'sq')).join('')}</div></div>${fullOn && S.action ? formCard() : ''}`;
 }
 
@@ -1313,7 +1313,7 @@ function payload(){
   if (a === 'send') { const f = F.send; return { action: 'send', date: f.date, note: f.note, store: f.store, lines: Object.keys(f.q).map((id) => ({ id, qty: f.q[id] })) }; }
   if (a === 'recon') { const f = F.recon; const tg = reconTargets().find((x) => x.key === f.store) || { members: [] };
     return f.mode === '收款' ? { action: 'reconPay', date: f.date, note: f.note, store: f.store, salesMonth: f.salesMonth, amount: f.amount, account: f.account, offset: f.offset || 0, loan: ((S.B.loans || []).find((l) => l.owed > 0) || {}).name }
-      : { action: 'recon', date: f.date, note: f.note, store: f.store, salesMonth: f.salesMonth, invoice: f.invoice, coupons: f.coupons || 0, lines: Object.keys(f.q).map((k) => { const [i, id] = k.split(':'); return { id, qty: f.q[k], store: (tg.members[+i] || {}).name }; }) }; }
+      : { action: 'recon', date: f.date, note: f.note, store: f.store, salesMonth: f.salesMonth, invoice: f.invoice, coupons: f.coupons || 0, lines: Object.keys(f.q).map((k) => { const [i, id] = k.split(':'); return { id, qty: f.q[k], store: tg.members.length > 1 ? '' : (tg.members[+i] || {}).name }; }) }; }
   if (a === 'split') { const f = F.split; return { action: 'split', date: f.date, note: f.note, series: f.series, opens: Object.keys(f.open).map((id) => ({ id, bad: f.open[id].bad, good: f.open[id].good, show: f.show[id] || 0 })), made: Object.keys(f.made).map((id) => ({ id, qty: f.made[id] })) }; }
   if (a === 'gift') { const f = F.gift; return { action: 'gift', date: f.date, note: f.note, party: f.party, lines: Object.keys(f.q).map((id) => ({ id, qty: f.q[id] })) }; }
   if (MGROUP[a]) { const f = F.monthly; return { action: 'transfers', date: f.date, items: itemsOf(a).filter((x) => f.ticks[x.key] && num(f.amounts[x.key]) > 0).map((x) => {
@@ -1387,7 +1387,7 @@ function prefill(t){
     case '寄售對帳': {
       const key = d.group ? 'G:' + d.group : t.party;
       const tg = reconTargets().find((x) => x.key === key) || { members: [] };
-      const q = {}; (d.lines || []).forEach((l) => { const i = Math.max(0, tg.members.findIndex((m) => m.name === l.store)); q[i + ':' + l.id] = (q[i + ':' + l.id] || 0) + l.qty; });
+      const q = {}; (d.lines || []).forEach((l) => { q['0:' + l.id] = (q['0:' + l.id] || 0) + l.qty; });   // ASA 合併成一欄：舊紀錄分店的件數也加在一起
       Object.assign(F.recon, base, { mode: '對帳', store: key, salesMonth: t.rec, q, invoice: d.inv === false ? '0' : '1', coupons: d.coupons || 0 }); S.action = 'recon'; break;
     }
     case '寄售收款': { const isG = reconTargets().some((x) => x.key === 'G:' + t.party); Object.assign(F.recon, base, { mode: '收款', store: isG ? 'G:' + t.party : t.party, salesMonth: t.rec, amount: t.amount, account: t.to }); S.action = 'recon'; break; }
@@ -1417,7 +1417,7 @@ function entryText(t){
     case '代售': return { title: t.party + ' 代售', sub: '店的收入 ' + money((d.shop || 0) + (d.tax || 0)) + '・應付品牌 ' + money(d.brand), amt: '+' + money(t.amount), c: 'in-c' };
     case '支出': return { title: t.category + ((t.d || {}).batch ? '・第二批' : ''), sub: (t.scope === '個人' ? '個人・' : '') + t.from + (t.party ? '・' + t.party : '') + ((t.d || {}).bom ? '・' + t.d.bom : ''), amt: '−' + money(t.amount), c: 'out-c' };
     case '寄售送貨': return { title: '送貨到 ' + t.party, sub: lines(d.lines), amt: '庫存', c: '' };
-    case '寄售對帳': return { title: t.party + ' 對帳（' + t.rec + '）', sub: (d.group ? (d.lines || []).map((l) => l.store.replace(d.group, '').trim() + '・' + l.name + '×' + l.qty).join('、') : lines(d.lines)) + (d.coupons ? '・折抵券 ×' + d.coupons : ''), amt: money(t.amount), c: '' };
+    case '寄售對帳': return { title: t.party + ' 對帳（' + t.rec + '）', sub: (d.group ? (d.lines || []).map((l) => (l.store ? l.store.replace(d.group, '').trim() + '・' : '') + l.name + '×' + l.qty).join('、') : lines(d.lines)) + (d.coupons ? '・折抵券 ×' + d.coupons : ''), amt: money(t.amount), c: '' };
     case '寄售收款': return { title: t.party + ' 收款', sub: t.rec + ' 的款項・' + t.to, amt: '+' + money(t.amount), c: 'in-c' };
     case '分裝': return { title: t.party + ' 分裝', sub: '拆 ' + (d.opens || []).reduce((a, o) => a + o.bad + o.good, 0) + ' 瓶・做出 ' + lines(d.made), amt: '庫存', c: '' };
     case '公關出庫': return { title: '贈品・公關品：' + t.party, sub: lines(d.lines), amt: '庫存', c: '' };
@@ -1569,7 +1569,7 @@ function renderReport(){
     ${pend.length ? `<div class="card" style="gap:6px;background:var(--warnbg);border-color:#EAD9B5"><p class="lab" style="margin:0;color:var(--warn)">待處理</p>${pend.join('')}</div>` : ''}
     <div class="card" style="gap:4px"><p class="lab" style="margin:0">月底帳戶餘額（和銀行、LINE Pay 對一次）</p>${s.balances.map((b) => `<div class="kv"><span>${esc(b.name)}${b.scope === '個人' ? '<span class="tag">個人</span>' : ''}</span><span class="${b.balance < 0 ? 'out-c' : ''}">${money(b.balance)}</span></div>${/待入帳$/.test(b.name) ? `<small class="lab" style="margin:-2px 0 4px">${b.balance > 0 ? '平台還欠你的錢' : b.balance < 0 ? '錢已經收了，但還有貨沒出' : '錢和貨都對上了'}</small>` : ''}`).join('')}<p class="lab" style="margin:4px 0 0">兩個「待入帳」帳戶：正數：平台還欠你的錢。負數：錢已經收了，但還有貨沒出。</p></div>
     ${itemCard(s)}
-    ${s.personal ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">主理人個人支出</p>${kv('合計', s.personal, 'b')}${sub(s.personalBy)}</div>` : ''}
+
   </div>`;
 }
 // 提醒對應到哪幾筆帳：疑似重複、沒填活動日期、課程收款少於定價（帳戶餘額類的不對應單筆）
@@ -1639,7 +1639,7 @@ function renderSet(){
     <button class="save" data-a="login">儲存並連線</button>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
-    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-11-26（含借入款、調價、ASA 扣抵）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
+    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-07（ASA 對帳合併成一欄）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
       <div class="grid g2">${chip(role() === 'esme', 'role', 'esme', '<b>Esme 版</b><small>收到錢、付錢出去兩個大按鈕</small>', 'sq two')}${chip(role() === 'essen', 'role', 'essen', '<b>Essen 版</b><small>貨品、記帳、管理（對帳、結算）</small>', 'sq two')}</div></div>` : ''}</div>`;
 }
 
