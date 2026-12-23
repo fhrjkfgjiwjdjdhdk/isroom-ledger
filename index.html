@@ -1308,17 +1308,17 @@ function orderPanel(r){
       : field('ord.q', '這次訂多少（待訂 ' + fmt(r.todo) + '）', inp('ord.q', 'number', o.q, '', '0'))}
     <p class="lab" style="margin:0"><b style="color:var(--deep)">要一起記付款嗎？</b></p>
     <div class="grid g2">${chip(o.payNow, 'set', 'ord.payNow|1', '現在記', 'sq')}${chip(!o.payNow, 'set', 'ord.payNow|0', '之後再記', 'sq')}</div>
-    ${o.payNow ? `${field('ord.amount', '這次付多少（留空＝' + (amt ? '$' + fmt(amt) : '數量 × 單價') + '）', inp('ord.amount', 'number', o.amount, '', amt ? String(Math.round(amt)) : '0'))}
+    ${o.payNow ? `${field('ord.amount', '這次付多少（留空＝' + (amt ? '$' + fmt(amt) : '數量 × 單價') + '）', inp('ord.amount', 'number', o.amount, '', amt ? String(Math.round(amt)) : '0'))}${cnyRow('ord.amount')}
       <div><p class="lab">用哪個帳戶付</p><div class="chips">${payAccs().map((a) => chip(o.account === a.name, 'set', 'ord.account|' + a.name, esc(a.name), 'sq')).join('')}</div></div>
       ${accScope(o.account) === '個人' ? '<div class="hint">用個人的錢付，會自動記成「代墊」，之後店再還。</div>' : ''}
       <div class="grid g2">${field('ord.date', '付款日期', `<input id="ord.date" data-in="ord.date" type="date" value="${esc(o.date)}">`)}${field('ord.note', '備註（選填）', inp('ord.note', 'text', o.note, '', '例：訂金 50%'))}</div>
-      <small style="color:var(--sub)">記成「支出 › ${bomCat(r)}」並標記第二批，先算庫存、不算當月費用。</small>` : ''}
+      <small style="color:var(--sub)">記成「支出 › ${bomCat(r)}」並標記${esc(bName())}，先算庫存、不算當月費用。</small>` : ''}
     <div class="grid g2"><button type="button" class="ghost" data-a="ordCancel">取消</button><button type="button" class="save" style="margin:0" data-a="ordSave" ${S.busy ? 'disabled' : ''}>${o.payNow ? '記下訂購和付款' : '記下訂購'}</button></div></div>`;
 }
 function payPanel(r){
   const f = S.pay;
   return `<div class="paybox"><b>記付款：${esc(r.name)}</b>
-    <small style="color:var(--sub)">補記尾款或之後才付的款。記成「支出 › ${f.category}」並標記第二批。</small>
+    <small style="color:var(--sub)">補記尾款或之後才付的款。記成「支出 › ${f.category}」並標記${esc(bName())}。</small>
     ${field('pay.amount', '這次付多少（台幣）', inp('pay.amount', 'number', f.amount, 'big', '0'))}${cnyRow('pay.amount')}
     ${(() => { const vs = [...new Set((r.rec || []).map((x) => x.vendor).filter(Boolean))]; return `<div><p class="lab">付給誰</p>${vs.length ? `<div class="chips" style="margin-bottom:6px">${vs.map((v) => chip(f.vendor === v, 'set', 'pay.vendor|' + v, esc(v), 'sq')).join('')}</div>` : ''}${inp('pay.vendor', 'text', f.vendor, '', '廠商名稱')}</div>`; })()}
     <div><p class="lab">用哪個帳戶付</p><div class="chips">${payAccs().concat(loanAccs()).map((a) => chip(f.account === a.name, 'set', 'pay.account|' + a.name, esc(a.name), 'sq')).join('')}</div>${loanAccs().length ? '<small style="color:var(--sub)">對方借錢、直接付給廠商的，選「借款・對方」。</small>' : ''}</div>
@@ -1889,7 +1889,7 @@ const H = {
     S.busy = true; render();
     try { await api({ action: 'prodSet', kind: 'bom', row: b.row, bom: b });
       let paid = false;
-      if (o.payNow) paid = !!(await send({ action: 'expense', date: o.date || today(), category: bomCat(b), amount: amt, account: o.account, party: b.vendor || '', note: o.note || ('訂購 ' + fmt(qty)), batch: bName(), bom: b.name }));
+      if (o.payNow) paid = !!(await send({ action: 'expense', date: o.date || today(), category: bomCat(b), amount: amt, account: o.account, party: b.vendor || '', note: cnyNote('ord.amount', o.note || ('訂購 ' + fmt(qty))), batch: bName(), bom: b.name }));
       S.ord = null; S.jump = 'bom-' + b.row; toast(paid ? '已記下訂購和付款 $' + fmt(amt) : '已記下訂購'); S.P = null; S.summary = null; await boot(true); } catch(e){ toast(e.message); } S.busy = false; render(); },
   payOpen(name){ const b = S.P.bom.find((x) => x.name === name); if (!b) return; const r = prodCalc().rows.find((x) => x.name === name) || {};
     S.pay = { name, amount: Math.max(0, (r.budget || 0) - (r.spent || 0)) || '', account: S.B.mainAcc, date: today(), note: '', category: bomCat(b), vendor: b.vendor || '' }; S.bomEdit = null; S.ord = null; render(); },
