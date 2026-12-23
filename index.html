@@ -224,6 +224,7 @@ async function api(body){
   const res = await fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, ['prod', 'prodSet'].indexOf(body.action) > -1 && !body.batch ? { batch: S.batch || '第二批' } : {}, body, { user: S.user, pin: S.pin })) });
   let d; try { d = await res.json(); } catch(e){ throw new Error('連線失敗，請確認 API 網址與部署授權'); }
   if (d.error) throw new Error(d.error);
+  if (d.boot) S.bootNext = { at: Date.now(), d: d.boot };   // 12/23 加速：存檔時後端順便帶回首頁資料
   return d;
 }
 
@@ -760,14 +761,15 @@ function essenHome(){
 function calcFor(P){ const keep = S.P; S.P = P; try { return prodCalc(); } finally { S.P = keep; } }
 async function loadPB(){
   if (S.pbLoading) return; S.pbLoading = true;
-  try { const out = {}; for (const b of (S.B.batches || ['第二批'])) out[b] = await api({ action: 'prod', batch: b }); S.PB = out; } catch(e){ /* 讀不到就不顯示 */ }
+  try { const d = await api({ action: 'prodAll' }); S.PB = d.all; try { localStorage.setItem('isl_pb_' + S.user, JSON.stringify(d.all)); } catch (e) { /* 略過 */ } } catch(e){ /* 讀不到就不顯示 */ }
   S.pbLoading = false; render();
 }
 // 12/23：Esme 首頁「生產進度」：第二批、七宗罪一起看，點進去看那一批的細節
 function orderHint(){
-  if (!S.PB) { if (!S.pbLoading) loadPB(); return ''; }
-  const bs = (S.B.batches || ['第二批']).filter((b) => S.PB[b]);
-  const row = (b) => { const C = calcFor(S.PB[b]), rs = C.rows.filter((r) => !r.off), todo = rs.filter((r) => !r.done), done = rs.length - todo.length, pct = rs.length ? Math.round(done / rs.length * 100) : 0;
+  if (!S.PB) { if (!S.pbLoading) loadPB(); try { const c = JSON.parse(localStorage.getItem('isl_pb_' + S.user) || 'null'); if (!c) return ''; S.PBshow = c; } catch (e) { return ''; } } else S.PBshow = S.PB;
+  const PB = S.PBshow;
+  const bs = (S.B.batches || ['第二批']).filter((b) => PB[b]);
+  const row = (b) => { const C = calcFor(PB[b]), rs = C.rows.filter((r) => !r.off), todo = rs.filter((r) => !r.done), done = rs.length - todo.length, pct = rs.length ? Math.round(done / rs.length * 100) : 0;
     const chips = todo.slice(0, 3).map((r) => `<span>${esc(r.name)}${!r.whole && r.todo ? `<b>${fmt(r.todo)}</b>` : ''}</span>`).join('') + (todo.length > 3 ? `<span class="more">＋${todo.length - 3} 項</span>` : '');
     return `<button type="button" class="bat" data-a="batchGo" data-v="${esc(b)}"><div class="r1"><span class="nm">${esc(b)}</span><span class="kind">${b === '第二批' ? '香水' : '噴霧'}</span>${todo.length ? `<span class="st">還要叫 ${todo.length} 項</span>` : '<span class="st ok">✓ 都叫齊了</span>'}<span class="go">›</span></div>
       <div class="bar2"><i class="${todo.length ? '' : 'ok'}" style="width:${pct}%"></i></div><div class="meta"><span>已叫齊 ${done}／${rs.length} 項</span><span>已付 $${fmt(C.spentAll)}</span></div>
@@ -1770,7 +1772,7 @@ function renderSet(){
     <button class="save" data-a="login">儲存並連線</button>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
-    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-23d（七宗罪、人民幣換算、首頁生產進度）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
+    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-23e（加速版：七宗罪、人民幣換算、首頁生產進度）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
       <div class="grid g2">${chip(role() === 'esme', 'role', 'esme', '<b>Esme 版</b><small>收到錢、付錢出去兩個大按鈕</small>', 'sq two')}${chip(role() === 'essen', 'role', 'essen', '<b>Essen 版</b><small>貨品、記帳、管理（對帳、結算）</small>', 'sq two')}</div></div>` : ''}</div>`;
 }
 
@@ -1778,7 +1780,7 @@ function renderSet(){
 function render(){
   const app = $('#app');
   const ae = document.activeElement; const fid = ae && ae.id && ae.type !== 'date' ? ae.id : ''; const sel = fid && ae.selectionStart !== undefined ? [ae.selectionStart, ae.selectionEnd] : null;
-  $('#who').textContent = S.B ? '記帳人：' + S.user : '';
+  $('#who').textContent = S.B ? '記帳人：' + S.user + (S.stale ? '　・更新中…' : '') : '';
   const tabs = [['add', '記一筆'], ['list', '明細'], ['stock', '庫存'], ['report', '月報']];
   $('#nav').style.gridTemplateColumns = 'repeat(' + tabs.length + ',1fr)';
   $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('');
@@ -2045,17 +2047,23 @@ document.addEventListener('change', (e) => { const el = e.target; if (el.dataset
     api({ action: 'prodSet', kind: 'plan', key, value: val }).then(() => toast('已存')).catch((er) => toast(er.message));
   } });
 
-async function boot(keepForms){
-  const d = await api({ action: 'bootstrap' });
-  S.B = d; S.PB = null;
+const bootKey = () => 'isl_boot_' + S.user;
+async function boot(keepForms, keepPB){
+  let d;
+  if (S.bootNext && Date.now() - S.bootNext.at < 8000) { d = S.bootNext.d; S.bootNext = null; }   // 剛存檔，後端已經帶回最新資料
+  else d = await api({ action: 'bootstrap' });
+  S.B = d; if (!keepPB) S.PB = null; S.stale = false;
+  try { localStorage.setItem(bootKey(), JSON.stringify(d)); } catch (e) { /* 存不了就算了 */ }
   if (!keepForms || !S.F.sale) initForms();
   if (!S.month) S.month = d.month;
   if (!S.listMonth) S.listMonth = d.month;
 }
 (async function(){
+  // 12/23 加速：先用上次存在手機的資料把畫面畫出來，再到背景更新
+  if (S.url && S.user && S.pin) { try { const c = JSON.parse(localStorage.getItem(bootKey()) || 'null'); if (c && c.accounts) { S.B = c; S.stale = true; initForms(); if (!S.month) S.month = c.month; if (!S.listMonth) S.listMonth = c.month; } } catch (e) { /* 沒有快取 */ } }
   render();
   if (!S.url || !S.user || !S.pin) { S.tab = 'set'; render(); return; }
-  try { await boot(); render(); } catch(e){ toast(e.message); S.tab = 'set'; render(); }
+  try { await boot(true, true); render(); } catch(e){ toast(e.message); if (!S.B) S.tab = 'set'; S.stale = false; render(); }
 })();
 </script>
 </body>
