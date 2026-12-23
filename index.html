@@ -110,11 +110,24 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .is>span:not(:first-child){text-align:right}.is.h{font-size:11px;color:var(--sub);border-bottom:1px solid var(--line)}.is.t{font-weight:700;border-bottom:0}
 .is .z{color:#A9B6C3}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.big3{display:grid;gap:12px}
+.big3{display:grid;gap:12px;grid-template-columns:1fr 1fr}   /* 12/23：收到錢（藍）、付錢出去（橘）實心並排 */
 .bigb{display:flex;align-items:center;gap:14px;text-align:left;padding:18px 16px;border-radius:18px;border:1px solid var(--line);background:#fff}
 .bigb i{font-style:normal;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
 .bigb b{font-size:18px;display:block}.bigb small{color:var(--sub);font-size:13px}
-.bigb.in i{background:#E4F2EA;color:#1F7A4D}.bigb.out i{background:#FBE9DF;color:#A4512A}
+.bigb{flex-direction:column;align-items:flex-start;gap:10px;padding:16px;color:#fff;border:0}
+.bigb.in{background:#2F5D8A}.bigb.out{background:#C8693A}
+.bigb i{background:rgba(255,255,255,.18)!important;color:#fff!important}.bigb b{color:#fff}.bigb small{color:rgba(255,255,255,.85)!important}
+/* 生產進度（Esme 首頁）：灰底卡片，兩批一起看 */
+.prodc{gap:0;padding:0;overflow:hidden;background:#56606D;border-color:#56606D;color:#fff}
+.prodc .ph2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:16px 18px 6px}.prodc .ph2 h3{margin:0;font-size:18px;color:#fff}.prodc .ph2 small{color:#D3D9E0;font-size:13px}
+.bat{display:block;width:100%;text-align:left;border:0;border-top:1px solid rgba(255,255,255,.12);background:transparent;padding:14px 18px;font:inherit;color:#fff;cursor:pointer}
+.bat .r1{display:flex;align-items:center;gap:8px}.bat .nm{font-weight:800;font-size:18px}
+.bat .kind{font-size:12px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.12);color:#E3E8EE}
+.bat .st{margin-left:auto;font-weight:800;color:#F6C59A;font-size:16px;white-space:nowrap}.bat .st.ok{color:#8FD3AE}.bat .go{color:#D3D9E0;font-size:20px;margin-left:4px}
+.bat .bar2{height:8px;border-radius:99px;background:rgba(255,255,255,.2);margin:10px 0 6px;overflow:hidden}.bat .bar2 i{display:block;height:100%;background:#F6C59A;border-radius:99px}.bat .bar2 i.ok{background:#8FD3AE}
+.bat .meta{display:flex;justify-content:space-between;font-size:13px;color:#D3D9E0}
+.bat .need{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.bat .need span{font-size:13px;background:rgba(255,255,255,.1);border:1px solid rgba(246,197,154,.45);color:#FBE0C6;border-radius:8px;padding:4px 8px}.bat .need span b{margin-left:4px}.bat .need span.more{background:transparent;border-color:rgba(255,255,255,.25);color:#E3E8EE}
+.prodc .pfoot{border-top:1px solid rgba(255,255,255,.12);padding:12px 18px;font-size:13px;color:#E3E8EE;background:rgba(0,0,0,.1);line-height:1.6}
 .q{display:grid;gap:8px}
 .qb{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#fff}
 .qb b{font-size:15px}.qb small{color:var(--sub);font-size:12.5px;line-height:1.5}
@@ -732,24 +745,36 @@ function essenHome(){
   const iss = loaded ? (S.issues || []).filter((x) => !x.done).length : 0;
   const R = S.B.routine || [], rd = R.filter((x) => x.done).length;
   return `<div class="sec">
+    <div class="big3">${bigBtn('in')}${bigBtn('out')}</div>
     <div><p class="lab">貨品</p><div class="grid g3">${goods}</div></div>
     ${S.action && !S.ctx ? formCard() : ''}
-    <div><p class="lab">記帳（跟 Esme 同一套）</p><div class="grid g2"><button type="button" class="tile" data-a="pg" data-v="in"><b>＋ 收到錢</b><span>賣東西、課程、合作、撥款</span></button><button type="button" class="tile" data-a="pg" data-v="out"><b>－ 付錢出去</b><span>帳單、進貨、運費、繳稅</span></button></div></div>
+    ${orderHint()}
     <div><p class="lab">管理</p><div class="mg">
       <button type="button" class="mt" data-a="pg" data-v="week">${pend + iss ? `<span class="badge">${pend + iss}</span>` : loaded ? '<span class="badge g">✓</span>' : ''}<b>每週對帳</b><small>待確認・追查 ${pend} 筆・需要處理 ${loaded ? iss + ' 項' : '…'}</small></button>
       <button type="button" class="mt" data-a="pg" data-v="routine"><span class="badge b">${rd}/${R.length}</span><b>本月例行</b><small>帳單、寄售對帳、繳稅、往來結算</small></button>
       <button type="button" class="mt" data-a="pg" data-v="month"><b>月底結算</b><small>往來結算、付品牌貨款、營業稅、撥存</small></button>
       <button type="button" class="mt" data-a="pg" data-v="adv"><b>進階記帳</b><small>錢進帳、其他轉帳、完整表單，修帳用</small></button>
-      <button type="button" class="mt wide" data-a="pg" data-v="prod">${prodOpen() ? `<span class="badge">${prodOpen()}</span>` : ''}<b>生產批次</b><small>第二批（香水）、七宗罪（噴霧）：數量、物料、每件成本、付款</small></button>
     </div></div></div>`;
 }
 // ───────── Esme：第二批叫貨（只看要叫多少；工廠存貨、已訂、單價可以填，現有庫存只能看）
+function calcFor(P){ const keep = S.P; S.P = P; try { return prodCalc(); } finally { S.P = keep; } }
+async function loadPB(){
+  if (S.pbLoading) return; S.pbLoading = true;
+  try { const out = {}; for (const b of (S.B.batches || ['第二批'])) out[b] = await api({ action: 'prod', batch: b }); S.PB = out; } catch(e){ /* 讀不到就不顯示 */ }
+  S.pbLoading = false; render();
+}
+// 12/23：Esme 首頁「生產進度」：第二批、七宗罪一起看，點進去看那一批的細節
 function orderHint(){
-  if (!S.P) { if (!S.pTried) { S.pTried = true; loadProd(); } return ''; }
-  const C = prodCalc(), t = C.rows.filter((r) => !r.off && !r.done);
-  if (!t.length) return `<button type="button" class="ordh ok" data-a="pg" data-v="order"><b>${esc(bName())}生產：物料都夠了 ✓</b><span>看進度 ›</span></button>`;
-  const list = t.filter((r) => !r.whole).slice(0, 3).map((r) => esc(r.name) + ' ' + fmt(r.todo)).join('、');
-  return `<button type="button" class="ordh" data-a="pg" data-v="order"><b>${esc(bName())}生產・還要叫 ${t.length} 項</b><span>${list}${t.length > 3 ? '…' : ''}　看進度 ›</span></button>`;
+  if (!S.PB) { if (!S.pbLoading) loadPB(); return ''; }
+  const bs = (S.B.batches || ['第二批']).filter((b) => S.PB[b]);
+  const row = (b) => { const C = calcFor(S.PB[b]), rs = C.rows.filter((r) => !r.off), todo = rs.filter((r) => !r.done), done = rs.length - todo.length, pct = rs.length ? Math.round(done / rs.length * 100) : 0;
+    const chips = todo.slice(0, 3).map((r) => `<span>${esc(r.name)}${!r.whole && r.todo ? `<b>${fmt(r.todo)}</b>` : ''}</span>`).join('') + (todo.length > 3 ? `<span class="more">＋${todo.length - 3} 項</span>` : '');
+    return `<button type="button" class="bat" data-a="batchGo" data-v="${esc(b)}"><div class="r1"><span class="nm">${esc(b)}</span><span class="kind">${b === '第二批' ? '香水' : '噴霧'}</span>${todo.length ? `<span class="st">還要叫 ${todo.length} 項</span>` : '<span class="st ok">✓ 都叫齊了</span>'}<span class="go">›</span></div>
+      <div class="bar2"><i class="${todo.length ? '' : 'ok'}" style="width:${pct}%"></i></div><div class="meta"><span>已叫齊 ${done}／${rs.length} 項</span><span>已付 $${fmt(C.spentAll)}</span></div>
+      ${todo.length ? `<div class="need">${chips}</div>` : ''}</button>`; };
+  if (!bs.length) return '';
+  return `<div class="card prodc"><div class="ph2"><h3>生產進度</h3><small>點進去看細節</small></div>${bs.map(row).join('')}
+    ${role() === 'essen' ? `<div class="pfoot">${prodOpen() ? `生產追查還有 ${prodOpen()} 項沒完成（在第二批「追查」頁）` : '生產追查都完成了 ✓'}</div>` : `<div class="pfoot">付這${bs.length > 1 ? '幾' : ''}批的錢：「付錢出去」選分類後，選${bs.map((b) => '「是，' + b + '」').join('或')}。</div>`}</div>`;
 }
 // 整批項目的金額摘要：叫貨紀錄合計、已付（從帳本的第二批付款抓）
 function wholeInfo(r){
@@ -1745,7 +1770,7 @@ function renderSet(){
     <button class="save" data-a="login">儲存並連線</button>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
-    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-23b（七宗罪生產批次、人民幣換算）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
+    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-23d（七宗罪、人民幣換算、首頁生產進度）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
       <div class="grid g2">${chip(role() === 'esme', 'role', 'esme', '<b>Esme 版</b><small>收到錢、付錢出去兩個大按鈕</small>', 'sq two')}${chip(role() === 'essen', 'role', 'essen', '<b>Essen 版</b><small>貨品、記帳、管理（對帳、結算）</small>', 'sq two')}</div></div>` : ''}</div>`;
 }
 
@@ -1893,6 +1918,7 @@ const H = {
       S.ord = null; S.jump = 'bom-' + b.row; toast(paid ? '已記下訂購和付款 $' + fmt(amt) : '已記下訂購'); S.P = null; S.summary = null; await boot(true); } catch(e){ toast(e.message); } S.busy = false; render(); },
   payOpen(name){ const b = S.P.bom.find((x) => x.name === name); if (!b) return; const r = prodCalc().rows.find((x) => x.name === name) || {};
     S.pay = { name, amount: Math.max(0, (r.budget || 0) - (r.spent || 0)) || '', account: S.B.mainAcc, date: today(), note: '', category: bomCat(b), vendor: b.vendor || '' }; S.bomEdit = null; S.ord = null; render(); },
+  batchGo(v){ S.batch = v; S.P = null; S.oOpen = null; S.otab = 'bom'; S.ptab = 'bom'; S.page = role() === 'essen' ? 'prod' : 'order'; S.action = ''; render(); window.scrollTo(0, 0); },
   batchSet(v){ if (v === bName()) return; S.batch = v; S.P = null; S.oOpen = null; S.recNew = null; S.bomEdit = null; S.ord = null; S.pay = null; S.adj = null; S.cnyOpen = null; S.exp = {}; S.qOpen = {}; render(); },
   cnyOpen(v){ S.cnyOpen = +v; render(); },
   payCancel(){ S.pay = null; render(); },
@@ -2021,7 +2047,7 @@ document.addEventListener('change', (e) => { const el = e.target; if (el.dataset
 
 async function boot(keepForms){
   const d = await api({ action: 'bootstrap' });
-  S.B = d;
+  S.B = d; S.PB = null;
   if (!keepForms || !S.F.sale) initForms();
   if (!S.month) S.month = d.month;
   if (!S.listMonth) S.listMonth = d.month;
