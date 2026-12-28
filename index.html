@@ -607,7 +607,7 @@ const FORMS = {
   adjust(){
     const f = S.F.adjust;
     const locs = ['店內'].concat(S.B.stores.filter((s) => s.count).map((s) => s.name));
-    const states = f.loc === '店內展示' ? ['展示'] : f.loc === '店內' ? ['良品', '瑕疵'] : ['良品'];
+    const states = f.loc === '店內展示' ? ['展示'] : f.loc === '店內' ? ['良品', '瑕疵'] : (S.B.stores || []).some((x) => x.count && x.name === f.loc) ? ['良品', '展示'] : ['良品'];
     if (states.indexOf(f.state) < 0) f.state = states[0];
     const rows = ALLCATS.map((c) => { const ps = byCat(c); if (!ps.length) return '';
       return `<div class="grp"><span>${c}</span></div>` + ps.map((p) => { const cur = stockOf(f.loc, p.id, f.state); const d = f.q[p.id] || 0;
@@ -789,6 +789,29 @@ function lowCard(A, staff){
   return `<${staff ? 'button type="button"' : 'div'} class="hint" ${tap} style="text-align:left;border:0;width:100%;${A.low.length ? 'background:#FCEBDD;color:#7A3410' : ''}">
     ${A.low.length ? `<b>${esc(A.store)} 快沒貨（少於 ${A.limit}）${A.low.length} 項</b>：${esc(A.low.slice(0, 6).map((x) => x.name + ' 剩' + x.qty).join('、'))}${A.low.length > 6 ? ' 等' : ''}${staff ? '' : '<small style="display:block;margin-top:4px">Esme 和 Essen 的首頁也會看到這則提醒。</small>'}` : `<b>${esc(A.store)} 庫存</b>：沒有品項少於 ${A.limit}`}
     ${staff ? cnt : ''}${late ? '<small style="display:block;margin-top:4px">' + late + '</small>' : ''}</${staff ? 'button' : 'div'}>${fl}`;
+}
+// 12/28：專櫃展示品（一頁搞定）：每款可多選「打破／用完／開新的」，一次送出，後台自動拆成報廢＋上架
+// 展示瓶通常放兩三瓶，壞一瓶不一定要馬上補；只有最後一瓶也沒了，才會預設勾「開新的」
+function counterDisp(){
+  const B = S.B, f = S.F.dp = S.F.dp || { by: '', sel: {}, more: false, note: '' }, P = B.products, D = B.disp || {};
+  const g = (id) => { const r = (B.stock || []).find((x) => x.item === id); return r ? r.qty : 0; };
+  const has = P.filter((p) => (D[p.id] || 0) > 0), rest = P.filter((p) => !(D[p.id] || 0) && g(p.id) > 0);
+  const row = (p) => { const d = D[p.id] || 0, x = f.sel[p.id] || {}, out = (x.broke ? 1 : 0) + (x.used ? 1 : 0), left = d - out + (x.open ? 1 : 0);
+    const opts = (d ? [['broke', '打破了'], ['used', '用完了']] : []).concat(g(p.id) ? [['open', '開一瓶新的']] : []);
+    const hint = out && d - out <= 0 && !x.open ? '<small style="color:#A3471B;display:block;margin-top:4px">這款展示瓶沒了，要開一瓶新的嗎？</small>' : out && d - out > 0 && !x.open ? `<small style="color:var(--sub);display:block;margin-top:4px">還有 ${d - out} 瓶展示，先不用開新的</small>` : '';
+    return `<div style="padding:10px 0;border-bottom:1px solid #EEF2F5"><div class="kv" style="margin:0"><b>${esc(p.name)}</b><small style="color:var(--sub)">展示 ${d}${(x.broke || x.used || x.open) ? ' → ' + left : ''}・可賣 ${g(p.id)}</small></div>
+      <div class="chips" style="margin-top:6px">${opts.map(([k, l]) => chip(!!x[k], 'dpT', p.id + '|' + k, l, 'sq')).join('')}</div>
+      ${x.broke ? `<div style="margin-top:8px;padding:10px 12px;background:#F4F6F8;border-radius:12px"><p class="lab" style="margin:0 0 6px">誰打破的（必選）</p><div class="chips">${['客人', '員工', '不確定'].map((w) => chip(x.who === w, 'dpW', p.id + '|' + w, w, 'sq')).join('')}</div>${!x.who ? '<small style="color:#A3471B;display:block;margin-top:4px">請選一個</small>' : ''}</div>` : ''}${hint}</div>`; };
+  const picked = Object.keys(f.sel).filter((k) => { const x = f.sel[k]; return x.broke || x.used || x.open; });
+  const log = (B.dispLog || []).map((e) => `<div class="r"><span>${esc(e.lines.map((l) => l.name + '：' + [l.broke ? '打破' + l.broke + (l.who ? '（' + l.who + '）' : '') : '', l.used ? '用完' + l.used : '', l.open ? '開新' + l.open : ''].filter(String).join('、')).join('；'))}<br><small>${md(e.date)}・${esc(e.by || '')}</small></span></div>`).join('');
+  return `<div class="sec"><div class="card"><h3 style="margin:0">${esc(B.store)}・展示品</h3>
+    <p class="lab" style="margin:0">展示瓶打破、用完，或要開新的上架時，在那一款點選（可以多選），最後按記下。打破的要選是誰打破的，照實記就好，不會因此扣薪。</p>
+    <div><p class="lab">誰處理的</p><div class="grid g2">${B.staff.map((x) => chip(f.by === x, 'dpBy', x, esc(x), 'sq')).join('')}</div></div>
+    <div>${has.map(row).join('') || '<small style="color:var(--sub)">櫃上還沒有展示瓶。</small>'}</div>
+    ${rest.length ? (f.more ? `<div><p class="lab">還沒有展示瓶的品項</p>${rest.map(row).join('')}</div>` : `<button type="button" class="ghost" data-a="dpMore">＋ 其他品項開新的當展示（${rest.length} 款）</button>`) : ''}
+    ${picked.length ? field('dp.note', '補充（選填，例：客人試香時打翻）', inp('dp.note', 'text', f.note || '')) : ''}
+    <button type="button" class="save" data-a="dpSave" ${S.busy || !picked.length ? 'disabled' : ''}>${picked.length ? '記下（' + picked.length + ' 款）' : '先點選要記的品項'}</button></div>
+    ${log ? `<div class="card recent"><b>最近的展示品紀錄</b>${log}</div>` : ''}</div>`;
 }
 function counterCount(){
   const B = S.B, f = S.F.cnt = S.F.cnt || { by: '', q: {} }, P = B.products;
@@ -1643,6 +1666,7 @@ function entryText(t){
     case '分裝': return { title: t.party + ' 分裝', sub: '拆 ' + (d.opens || []).reduce((a, o) => a + o.bad + o.good, 0) + ' 瓶・做出 ' + lines(d.made), amt: '庫存', c: '' };
     case '公關出庫': return { title: '贈品・公關品：' + t.party, sub: lines(d.lines), amt: '庫存', c: '' };
     case '待確認': return { title: '待確認：' + t.party, sub: (d.dir === 'out' ? '從 ' + t.from : '進 ' + t.to) + '・等 Essen 歸類', amt: (d.dir === 'out' ? '−' : '+') + money(t.amount), c: '' };
+    case '專櫃展示': return { title: '展示品・' + t.party + '（' + (d.by || t.user) + '）', sub: (d.lines || []).map((l) => l.name + '：' + [l.broke ? '打破' + l.broke + (l.who ? '（' + l.who + '）' : '') : '', l.used ? '用完' + l.used : '', l.open ? '開新' + l.open : '', l.qty ? (d.kind === 'open' ? '開新' : '報廢') + l.qty : ''].filter(String).join('、')).join('；'), amt: '庫存', c: '' };
     case '專櫃盤點': return { title: '盤點・' + t.party + '（' + (d.by || t.user) + '）', sub: d.diffs ? (d.lines || []).filter((l) => l.diff).map((l) => l.name + (l.diff > 0 ? '+' : '') + l.diff).join('、') : '全部相符（' + (d.lines || []).length + ' 項）', amt: '庫存', c: '' };
     case '庫存調整': return { title: '庫存調整・' + t.party, sub: (d.lines || []).map((l) => l.name + (l.qty > 0 ? '+' : '') + l.qty).join('、'), amt: '庫存', c: '' };
     default: return { title: t.party || t.category, sub: t.flow === '轉帳' ? t.from + ' → ' + t.to : (t.from || t.to), amt: (t.flow === '支出' || t.flow === '付款' ? '−' : t.flow === '收入' ? '+' : '') + money(t.amount), c: t.flow === '支出' || t.flow === '付款' ? 'out-c' : t.flow === '收入' ? 'in-c' : '' };
@@ -1735,11 +1759,14 @@ function renderStock(){
 function locStock(loc, locs){
   const cats = ['正裝', '七宗罪噴霧', '針管組'];
   const body = cats.map((c) => { const ps = byCat(c); if (!ps.length) return '';
-    const rows = ps.map((p) => { const g = stockOf(loc, p.id); return `<div class="row" style="border-bottom:1px solid #EEF2F5"><span class="nm"><b>${esc(p.name)}${g <= 0 ? '<span class="tag w">沒貨</span>' : g <= 3 ? '<span class="tag w">偏低</span>' : ''}</b></span><span class="q"><b>${g}</b></span></div>`; }).join('');
-    return `<div class="card" style="gap:0"><div class="grp" style="margin:0 0 4px"><span>${c}（${esc(loc)}）</span><span>共 ${ps.reduce((t, p) => t + stockOf(loc, p.id), 0)}</span></div>${rows}</div>`; }).join('');
+    // 12/27：展示品（第二批裸瓶等）分開列，不算在可賣的數量、也不觸發快沒貨
+    const lim = (S.B.counterAlert || {}).limit || 20;
+    const rows = ps.map((p) => { const g = stockOf(loc, p.id), d = stockOf(loc, p.id, '展示'); return `<div class="row" style="border-bottom:1px solid #EEF2F5"><span class="nm"><b>${esc(p.name)}${g <= 0 ? '<span class="tag w">沒貨</span>' : g < lim ? '<span class="tag w">快沒貨</span>' : ''}</b>${d ? `<small style="display:block;color:var(--sub)">另有展示 ${d}</small>` : ''}</span><span class="q"><b>${g}</b></span></div>`; }).join('');
+    const tg = ps.reduce((t, p) => t + stockOf(loc, p.id), 0), td = ps.reduce((t, p) => t + stockOf(loc, p.id, '展示'), 0);
+    return `<div class="card" style="gap:0"><div class="grp" style="margin:0 0 4px"><span>${c}（${esc(loc)}）</span><span>可賣 ${tg}${td ? '・展示 ' + td : ''}</span></div>${rows}</div>`; }).join('');
   return `<div class="sec"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>現有庫存</h2><button class="ghost" style="min-height:36px;padding:0 12px" data-a="refresh">重新整理</button></div>
     <div class="grid g2">${locs.map((l) => chip(loc === l, 'sloc', l, l, 'sq')).join('')}</div>
-    ${lowCard(S.B.counterAlert, true).replace('data-a="ctStock"', '')}<p class="lab" style="margin:0">${esc(loc)}櫃上的貨：寄售送貨加進來、店長每天記的銷售扣掉。盤點對不上時，用「庫存調整」地點選${esc(loc)}修正。</p>${body}</div>`;
+    ${lowCard(S.B.counterAlert, true).replace('data-a="ctStock"', '')}<p class="lab" style="margin:0">${esc(loc)}櫃上的貨：寄售送貨加進來、店長每天記的銷售扣掉。右邊數字是可賣的良品；展示品（裸瓶、試香瓶）另外列，不算在可賣、也不會觸發快沒貨。盤點對不上時，用「庫存調整」地點選${esc(loc)}修正。</p>${body}</div>`;
 }
 // 12/25：專櫃營業額與獎金（新制）：級距看專櫃當月營業額；個績照各人賣的比例分，團績照每週工時分
 function counterCard(s){
@@ -1888,7 +1915,7 @@ function renderSet(){
     <button class="save" data-a="login">儲存並連線</button>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
-    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-27b（iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
+    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-28c（展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
       <div class="grid g2">${chip(role() === 'esme', 'role', 'esme', '<b>Esme 版</b><small>收到錢、付錢出去兩個大按鈕</small>', 'sq two')}${chip(role() === 'essen', 'role', 'essen', '<b>Essen 版</b><small>貨品、記帳、管理（對帳、結算）</small>', 'sq two')}</div></div>` : ''}</div>`;
 }
 
@@ -1897,7 +1924,7 @@ function render(){
   const app = $('#app');
   const ae = document.activeElement; const fid = ae && ae.id && ae.type !== 'date' ? ae.id : ''; const sel = fid && ae.selectionStart !== undefined ? [ae.selectionStart, ae.selectionEnd] : null;
   $('#who').textContent = S.B ? '記帳人：' + S.user + (S.stale ? '　・更新中…' : '') : '';
-  if (S.B && role() === 'counter' && S.tab !== 'set') { $('#nav').style.gridTemplateColumns = '1fr 1fr 1fr'; $('#nav').innerHTML = [['add', '今日銷售'], ['count', '盤點'], ['set', '設定']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join(''); app.innerHTML = S.tab === 'count' ? counterCount() : counterHome(); return; }
+  if (S.B && role() === 'counter') { $('#nav').style.gridTemplateColumns = '1fr 1fr 1fr'; $('#nav').innerHTML = [['add', '今日銷售'], ['disp', '展示品'], ['count', '盤點']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join(''); app.innerHTML = S.tab === 'set' ? renderSet() : S.tab === 'count' ? counterCount() : S.tab === 'disp' ? counterDisp() : counterHome(); return; }
   const tabs = [['add', '記一筆'], ['list', '明細'], ['stock', '庫存'], ['report', '月報']];
   $('#nav').style.gridTemplateColumns = 'repeat(' + tabs.length + ',1fr)';
   $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('');
@@ -1927,6 +1954,7 @@ function setPath(path, val){
   if (form === 'adjrn') { S.F.adjust.rn = S.F.adjust.rn || {}; S.F.adjust.rn[key] = val; return; }
   if (form === 'cntrn') { S.F.cnt.rn = S.F.cnt.rn || {}; S.F.cnt.rn[key] = val; return; }
   if (form === 'cs') { S.F.cs[key] = val; return; }
+  if (form === 'dp') { S.F.dp[key] = val; return; }
   const f = S.F[form]; if (!f) return;
   if (['people'].indexOf(key) > -1) val = Number(val);
   if (form === 'sale' && key === 'cat') { f.cat = val; return; }
@@ -2042,6 +2070,24 @@ const H = {
   payOpen(name){ const b = S.P.bom.find((x) => x.name === name); if (!b) return; const r = prodCalc().rows.find((x) => x.name === name) || {};
     S.pay = { name, amount: Math.max(0, (r.budget || 0) - (r.spent || 0)) || '', account: S.B.mainAcc, date: today(), note: '', category: bomCat(b), vendor: b.vendor || '' }; S.bomEdit = null; S.ord = null; render(); },
   ctStock(){ S.tab = 'stock'; S.sloc = (S.B.counterAlert || {}).store; S.hist = null; render(); window.scrollTo(0, 0); },
+  dpBy(v){ S.F.dp.by = v; render(); },
+  dpW(v){ const [id, w] = v.split('|'); const x = S.F.dp.sel[id] = S.F.dp.sel[id] || {}; x.who = w; render(); },
+  dpMore(){ S.F.dp.more = true; render(); },
+  dpT(v){ const [id, k] = v.split('|'), f = S.F.dp, x = f.sel[id] = f.sel[id] || {}; x[k] = !x[k];
+    // 打破／用完後這款展示瓶沒了 → 自動勾「開一瓶新的」（還有可賣的才勾，店員可以再取消）
+    const d = (S.B.disp || {})[id] || 0, g = (((S.B.stock || []).find((y) => y.item === id)) || {}).qty || 0;
+    if (k === 'open') x.auto = false;
+    else { const out = (x.broke ? 1 : 0) + (x.used ? 1 : 0);
+      if (out > d) { x[k] = false; return toast('這款展示瓶只有 ' + d + ' 瓶'); }
+      if (x[k] && d - out <= 0 && g > 0 && !x.open) { x.open = true; x.auto = true; }
+      if (!out && x.auto) { x.open = false; x.auto = false; } }
+    render(); },
+  async dpSave(){ const f = S.F.dp; const items = Object.keys(f.sel).map((id) => ({ id, broke: f.sel[id].broke ? 1 : 0, who: f.sel[id].broke ? f.sel[id].who || '' : '', used: f.sel[id].used ? 1 : 0, open: f.sel[id].open ? 1 : 0 })).filter((x) => x.broke || x.used || x.open);
+    const nw = items.filter((x) => x.broke && !x.who); if (nw.length) return toast('打破的品項請選是誰打破的');
+    if (!f.by) return toast('請選是誰處理的'); if (!items.length) return toast('請點選要記的品項');
+    S.busy = true; render();
+    try { await api({ action: 'add', tx: { action: 'counterDisplay', date: S.B.today, by: f.by, items, note: f.note || '' } }); await boot(true); S.F.dp = { by: f.by, sel: {}, more: false, note: '' }; toast('已記下'); } catch(e){ toast(e.message); }
+    S.busy = false; render(); },
   cntBy(v){ S.F.cnt.by = v; render(); },
   cntOk(v){ const r = (S.B.stock || []).find((x) => x.item === v); S.F.cnt.q[v] = String(r ? r.qty : 0); render(); },
   cntAll(){ (S.B.stock || []).forEach((x) => { if (S.F.cnt.q[x.item] === undefined || S.F.cnt.q[x.item] === '') S.F.cnt.q[x.item] = String(x.qty); }); render(); },
