@@ -661,6 +661,12 @@ const FORMS = {
     const accs0 = accounts().filter((a) => (!/待入帳$/.test(a.name) || a.name === f.from || a.name === f.to) && a.kind !== '借款');
     const fromAccs = f.category === '借入款' ? loanAccs() : accs0, toAccs = f.category === '還借款' ? loanAccs() : accs0;
     const hint = { '期初資金': '新帳戶開好、把現有的錢存進去時用。只填「轉入帳戶」。', '業主投入資金': '從個人存款補錢進店裡。', '代收款轉回': '店的收入之前進了個人帳戶，現在轉回店的帳戶。', '代墊歸還': '店還你之前代墊的錢。', '帳戶間轉帳': '例如現金存銀行、店內 LINE Pay 入帳。', '業主薪資提取': '店發薪水給主理人。', '撥存': '存進稅金、固定支出、原料或耗材預留帳戶。', '代售貨款支付': '付給代售品牌的貨款，只選「轉出帳戶」。', '營業稅繳納': '申報營業稅時繳的錢，通常從「稅金預留」付出，只選「轉出帳戶」。', '借入款': '轉出選「借款・對方」，轉入選錢實際進的帳戶。不算收入；借款帳戶會變負數，代表還欠多少。如果對方是直接付給廠商，不用記這裡，改在第二批「記付款」選「借款・對方」付。', '還借款': '轉出選付錢的帳戶，轉入選「借款・對方」。對方從寄售貨款直接扣的，記在「寄售對帳 › 收款」的「扣抵借款」。' }[f.category];
+    if (S.gk === 'out:self') return `<h3>撥款給自己</h3>
+      <p class="lab" style="margin:0">從公司戶轉到你的個人帳戶，銀行備註寫「業主提取 ${curMonth().replace('-', '/')}」。工作室是獨資，所以叫業主提取，不叫薪資。<br>還 Essen、智張的錢請用首頁的還款卡，不要算在這裡。</p>
+      <div><p class="lab">從哪個帳戶轉出</p><div class="chips">${accs0.filter((a) => a.scope !== '個人' && (a.kind === '營運' || a.name === '店內現金' || a.name === f.from)).map((a) => chip(f.from === a.name, 'set', 'transfer.from|' + a.name, esc(a.name))).join('')}</div></div>
+      <div><p class="lab">轉到</p><div class="chips">${accs0.filter((a) => a.scope === '個人').map((a) => chip(f.to === a.name, 'set', 'transfer.to|' + a.name, esc(a.name))).join('')}</div></div>
+      ${field('transfer.amount', '金額', inp('transfer.amount', 'number', f.amount, 'big', '0'))}
+      ${dateNote(f, 'transfer')}`;
     return `<h3>其他轉帳</h3>
       <div class="grid g2">${cats.map((c) => chip(f.category === c, 'set', 'transfer.category|' + c, '<b>' + esc(c) + '</b>' + (DESC[c] ? '<small>' + esc(DESC[c]) + '</small>' : ''), 'sq two')).join('')}</div>
       ${f.category === '期初資金' ? '<p class="lab" style="margin:0">只要選「轉入帳戶」，不算收入。</p>' : ''}
@@ -723,6 +729,7 @@ const GOUT = [
   ['misc', '店裡其他開銷', '支出・日常開銷', '陳列、廣告、樣品、軟體、收貨運費…'],
   ['tax', '繳營業稅', '支出・營業稅', '兩個月一次'],
   ['brand', '付錢給寄賣品牌', '付款與繳稅・代售貨款', '把代售賣掉的錢付給品牌'],
+  ['self', '撥款給自己（領薪水）', '轉帳・業主提取', '從公司戶轉到你的個人帳戶；還 Essen、智張的錢用首頁的還款卡'],
   ['unsure', '不確定記在哪裡', '待確認', '先記下來，Essen 會幫你歸類']];
 const back = (v, label) => `<button type="button" class="back" data-a="pg" data-v="${v}">${label || '回首頁'}</button>`;
 const md = (d) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
@@ -834,10 +841,27 @@ function counterCount(){
     <div class="kv b"><span>已填 ${filled.length} / ${ids.length} 項</span><span>${diffs.length ? '差 ' + diffs.length + ' 項' : filled.length ? '目前都相符' : ''}</span></div>
     <button type="button" class="save" data-a="cntSave" ${S.busy ? 'disabled' : ''}>送出盤點</button></div></div>`;
 }
+// 12/28：創業借款還款卡：扣款日前 7 天出現，Esme 轉完按「已轉」就好
+function loanAcc(){ const a = (S.B.accounts || []).filter((x) => x.scope !== '個人'); const k = (a.find((x) => x.name === '公司營運戶') || a.find((x) => /銀行/.test(x.kind)) || a[0] || {}).name; return k || ''; }
+function loanCards(){
+  const L = (S.B.loans || []).filter((l) => l.show); if (!L.length) return '';
+  return L.map((l) => `<div class="card" style="gap:6px;border:2px solid ${l.late ? '#C0392B' : '#2F5D8A'}">
+    <div class="kv" style="margin:0;align-items:baseline"><b style="font-size:17px">還款給 ${esc(l.name)}</b><b style="font-size:20px">$${fmt(l.amt)}</b></div>
+    <small style="color:${l.late ? '#C0392B' : 'var(--sub)'}">${l.late ? '已過扣款日 ' + md(l.next) + '，請盡快轉' : md(l.next) + ' 扣款前轉'}・第 ${l.paid + 1}／${l.n} 期</small>
+    <small style="line-height:1.6">① 從公司戶轉到你的個人帳戶，備註寫「業主提取 ${l.next.slice(0, 7).replace('-', '/')}」（可以跟薪水一起轉）<br>② 再從個人帳戶還給 ${esc(l.name)}</small>
+    <button type="button" class="save" style="margin-top:4px" data-a="loanPay" data-v="${esc(l.name)}" ${S.busy ? 'disabled' : ''}>轉好了，按這裡</button>
+    <small style="color:var(--sub)">按了之後還剩 ${l.left - 1} 期・$${fmt(l.leftAmt - l.amt)}・${l.end.replace('-', '/')} 還完</small></div>`).join('');
+}
+function loanProgress(){
+  const L = S.B.loans || []; if (!L.length) return '';
+  return `<div class="card" style="gap:4px;font-variant-numeric:tabular-nums"><b>創業借款・還款進度</b>${L.map((l) => `<div class="kv" style="margin:0"><span>${esc(l.name)}<small style="color:var(--sub);display:block">每月 $${fmt(l.amt)}・${l.day} 號扣款・${l.paid ? '已還 ' + l.paid + '／' + l.n + ' 期' : '還沒開始'}</small></span><span style="text-align:right">剩 ${l.left} 期<small style="color:var(--sub);display:block">$${fmt(l.leftAmt)}・${l.end.replace('-', '/')} 還完</small></span></div>`).join('')}
+    <small style="color:var(--sub)">這是 Esme 為了開店向朋友借的錢。每月從公司戶轉到 Esme 個人帳戶（業主提取）再由她還，算業主提取，不算營業費用，但會從「店真正留下的」扣掉。金額、期數在試算表「創業借款」改。</small></div>`;
+}
 function esmeHome(){
   const mine = S.B.pending.filter((p) => p.user === S.user).length;
   const rec = (S.B.recent || []).map((t) => { const e = entryText(t); return `<div class="r"><span>${esc(e.title)}<br><small>${md(t.date)}・${esc(e.sub)}</small></span><b class="${e.c}">${esc(e.amt)}</b></div>`; }).join('');
   return `<div class="sec"><div class="big3">${bigBtn('in')}${bigBtn('out')}</div>
+    ${loanCards()}
     ${lowCard(S.B.counterAlert, true)}
     ${orderHint()}
     ${lowItems().length ? `<button type="button" class="hint" style="text-align:left;border:0;width:100%" data-a="tab" data-v="stock"><b>庫存偏低 ${lowItems().length} 項</b>：${esc(lowItems().slice(0, 4).map((x) => x.name).join('、'))}${lowItems().length > 4 ? '…' : ''}　看庫存 ›</button>` : ''}
@@ -859,6 +883,7 @@ function essenHome(){
     <div class="big3">${bigBtn('in')}${bigBtn('out')}</div>
     <div><p class="lab">貨品</p><div class="grid g3">${goods}</div></div>
     ${S.action && !S.ctx ? formCard() : ''}
+    ${loanCards()}
     ${lowCard(S.B.counterAlert, true)}
     ${orderHint()}
     <div><p class="lab">管理</p><div class="mg">
@@ -1025,6 +1050,10 @@ function gstart(k, o){
     case 'in:unsure': S.action = 'gpend'; F.gpend.dir = 'in'; break;
     case 'out:unsure': S.action = 'gpend'; F.gpend.dir = 'out'; break;
     case 'out:brand': S.action = 'gbrand'; break;
+    case 'out:self': {   // 12/28：撥款給自己＝業主提取（工作室是獨資，不叫薪資）
+      S.action = 'transfer'; const f = F.transfer; const mi = (S.B.monthItems || []).find((x) => x.category === '業主薪資提取');
+      const per = (S.B.accounts || []).find((a) => a.scope === '個人' && a.name === '個人帳戶') || (S.B.accounts || []).find((a) => a.scope === '個人');
+      Object.assign(f, { category: '業主薪資提取', from: (mi && mi.from) || main, to: (mi && mi.to) || (per || {}).name || '', amount: f.amount || (mi && mi.def) || '' }); break; }
     default: {
       S.action = 'expense'; const f = F.expense; f.scope = '店務'; f.category = ''; f.account = main;
       if (k === 'out:bill') { S.gcats = FIXED_BILLS.filter((n) => S.B.categories.some((c) => c.name === n)); S.glabel = '哪一張帳單？'; if (!paused) f.account = '固定支出預留'; }
@@ -1831,7 +1860,9 @@ function renderReport(){
       ${grp(minus('營業費用', s.opex) + det(s.opexBy))}
       ${tot('＝ 營業淨利', s.operating, '毛利 ' + n(s.gross) + ' − 營業費用 ' + n(s.opex))}
       ${grp(minus('主理人薪水', s.salary))}
-      ${s.salary ? tot('＝ 店真正留下的', s.afterSalary, '營業淨利 ' + n(s.operating) + ' − 薪水 ' + n(s.salary)) : ''}
+      ${s.loanPay ? grp(minus('創業借款還款', s.loanPay)) : ''}
+      ${s.salary || s.loanPay ? tot('＝ 店真正留下的', s.afterSalary, '營業淨利 ' + n(s.operating) + ' − 薪水 ' + n(s.salary) + (s.loanPay ? ' − 借款還款 ' + n(s.loanPay) : '')) : ''}
+      ${loanProgress()}
       ${grp(minus('撥存', s.reserves))}
       ${tot('＝ 可自由運用', s.free, s.salary || s.reserves ? (s.salary ? '店真正留下的 ' + n(s.afterSalary) : '營業淨利 ' + n(s.operating)) + (s.reserves ? ' − 撥存 ' + n(s.reserves) : '') : '本月還沒記薪水和撥存，所以跟營業淨利一樣')}
       <p class="lab" style="margin:4px 0 0">・房租、網路、電費在「繳費」記了才會出現；勞健保、發票機不是每月繳，先每月攤一份，所以月初就會看到。<br>・月中看這張會偏負，因為費用先算、收入還沒進來，看月底的數字才準。<br>・第一批貨的成本沒有記，所以商品成本偏低、毛利偏高，最接近真實的是「可自由運用」。</p></div>
@@ -1915,7 +1946,7 @@ function renderSet(){
     <button class="save" data-a="login">儲存並連線</button>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
-    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-28c（展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
+    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-28g（Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
       <div class="grid g2">${chip(role() === 'esme', 'role', 'esme', '<b>Esme 版</b><small>收到錢、付錢出去兩個大按鈕</small>', 'sq two')}${chip(role() === 'essen', 'role', 'essen', '<b>Essen 版</b><small>貨品、記帳、管理（對帳、結算）</small>', 'sq two')}</div></div>` : ''}</div>`;
 }
 
@@ -2070,6 +2101,14 @@ const H = {
   payOpen(name){ const b = S.P.bom.find((x) => x.name === name); if (!b) return; const r = prodCalc().rows.find((x) => x.name === name) || {};
     S.pay = { name, amount: Math.max(0, (r.budget || 0) - (r.spent || 0)) || '', account: S.B.mainAcc, date: today(), note: '', category: bomCat(b), vendor: b.vendor || '' }; S.bomEdit = null; S.ord = null; render(); },
   ctStock(){ S.tab = 'stock'; S.sloc = (S.B.counterAlert || {}).store; S.hist = null; render(); window.scrollTo(0, 0); },
+  async loanPay(v){ const l = (S.B.loans || []).find((x) => x.name === v); if (!l) return; const from = loanAcc();
+    if (!confirm('確認已經從「' + from + '」轉 $' + fmt(l.amt) + ' 到你的個人帳戶，準備還給 ' + v + '？\n（第 ' + (l.paid + 1) + '／' + l.n + ' 期）')) return;
+    // 12/28：過了扣款日才按（例如補記 11、12 月已經還的）：問是不是當期就轉了，是的話記在扣款日
+    let date = S.B.today;
+    if (l.late && confirm('這期的扣款日是 ' + md(l.next) + '。\n當時就已經轉了嗎？\n按「確定」記在 ' + md(l.next) + '；按「取消」記在今天。')) date = l.next;
+    S.busy = true; render();
+    try { await api({ action: 'add', tx: { action: 'loanPay', loan: v, from, date } }); toast('已記下，還剩 ' + (l.left - 1) + ' 期'); await boot(true); } catch(e){ toast(e.message); }
+    S.busy = false; render(); },
   dpBy(v){ S.F.dp.by = v; render(); },
   dpW(v){ const [id, w] = v.split('|'); const x = S.F.dp.sel[id] = S.F.dp.sel[id] || {}; x.who = w; render(); },
   dpMore(){ S.F.dp.more = true; render(); },
