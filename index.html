@@ -854,7 +854,7 @@ function loanCards(){
 }
 function loanProgress(){
   const L = S.B.loans || []; if (!L.length) return '';
-  return `<div class="card" style="gap:4px;font-variant-numeric:tabular-nums"><b>創業借款・還款進度</b>${L.map((l) => `<div class="kv" style="margin:0"><span>${esc(l.name)}<small style="color:var(--sub);display:block">每月 $${fmt(l.amt)}・${l.day} 號扣款・${l.paid ? '已還 ' + l.paid + '／' + l.n + ' 期' : '還沒開始'}</small></span><span style="text-align:right">剩 ${l.left} 期<small style="color:var(--sub);display:block">$${fmt(l.leftAmt)}・${l.end.replace('-', '/')} 還完</small></span></div>`).join('')}
+  return `<div class="card" style="gap:4px;font-variant-numeric:tabular-nums"><b>創業借款・還款進度</b>${L.map((l) => `<div class="kv" style="margin:0"><span>${esc(l.name)}<small style="color:var(--sub);display:block">${l.vary ? '本期 $' + fmt(l.amt) + '（逐月遞減）' : '每月 $' + fmt(l.amt)}・${l.day} 號扣款・${l.paid ? '已還 ' + l.paid + '／' + l.n + ' 期' : '還沒開始'}</small></span><span style="text-align:right">剩 ${l.left} 期<small style="color:var(--sub);display:block">$${fmt(l.leftAmt)}・${l.end.replace('-', '/')} 還完</small></span></div>`).join('')}
     <small style="color:var(--sub)">這是 Esme 為了開店向朋友借的錢。每月從公司戶轉到 Esme 個人帳戶（業主提取）再由她還，算業主提取，不算營業費用，但會從「店真正留下的」扣掉。金額、期數在試算表「創業借款」改。</small></div>`;
 }
 function esmeHome(){
@@ -1946,7 +1946,7 @@ function renderSet(){
     <button class="save" data-a="login">儲存並連線</button>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
-    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-28g（Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
+    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-29a（智張分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
       <div class="grid g2">${chip(role() === 'esme', 'role', 'esme', '<b>Esme 版</b><small>收到錢、付錢出去兩個大按鈕</small>', 'sq two')}${chip(role() === 'essen', 'role', 'essen', '<b>Essen 版</b><small>貨品、記帳、管理（對帳、結算）</small>', 'sq two')}</div></div>` : ''}</div>`;
 }
 
