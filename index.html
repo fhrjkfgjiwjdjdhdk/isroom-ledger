@@ -662,7 +662,7 @@ const FORMS = {
     const fromAccs = f.category === '借入款' ? loanAccs() : accs0, toAccs = f.category === '還借款' ? loanAccs() : accs0;
     const hint = { '期初資金': '新帳戶開好、把現有的錢存進去時用。只填「轉入帳戶」。', '業主投入資金': '從個人存款補錢進店裡。', '代收款轉回': '店的收入之前進了個人帳戶，現在轉回店的帳戶。', '代墊歸還': '店還你之前代墊的錢。', '帳戶間轉帳': '例如現金存銀行、店內 LINE Pay 入帳。', '業主薪資提取': '店發薪水給主理人。', '撥存': '存進稅金、固定支出、原料或耗材預留帳戶。', '代售貨款支付': '付給代售品牌的貨款，只選「轉出帳戶」。', '營業稅繳納': '申報營業稅時繳的錢，通常從「稅金預留」付出，只選「轉出帳戶」。', '借入款': '轉出選「借款・對方」，轉入選錢實際進的帳戶。不算收入；借款帳戶會變負數，代表還欠多少。如果對方是直接付給廠商，不用記這裡，改在第二批「記付款」選「借款・對方」付。', '還借款': '轉出選付錢的帳戶，轉入選「借款・對方」。對方從寄售貨款直接扣的，記在「寄售對帳 › 收款」的「扣抵借款」。' }[f.category];
     if (S.gk === 'out:self') return `<h3>撥款給自己</h3>
-      <p class="lab" style="margin:0">從公司戶轉到你的個人帳戶，銀行備註寫「業主提取 ${curMonth().replace('-', '/')}」。工作室是獨資，所以叫業主提取，不叫薪資。<br>還 Essen、智張的錢請用首頁的還款卡，不要算在這裡。</p>
+      <p class="lab" style="margin:0">從公司戶轉到你的個人帳戶，銀行備註寫「業主提取 ${curMonth().replace('-', '/')}」。工作室是獨資，所以叫業主提取，不叫薪資。<br>還 Essen、句號的錢請用首頁的還款卡，不要算在這裡。</p>
       <div><p class="lab">從哪個帳戶轉出</p><div class="chips">${accs0.filter((a) => a.scope !== '個人' && (a.kind === '營運' || a.name === '店內現金' || a.name === f.from)).map((a) => chip(f.from === a.name, 'set', 'transfer.from|' + a.name, esc(a.name))).join('')}</div></div>
       <div><p class="lab">轉到</p><div class="chips">${accs0.filter((a) => a.scope === '個人').map((a) => chip(f.to === a.name, 'set', 'transfer.to|' + a.name, esc(a.name))).join('')}</div></div>
       ${field('transfer.amount', '金額', inp('transfer.amount', 'number', f.amount, 'big', '0'))}
@@ -729,7 +729,7 @@ const GOUT = [
   ['misc', '店裡其他開銷', '支出・日常開銷', '陳列、廣告、樣品、軟體、收貨運費…'],
   ['tax', '繳營業稅', '支出・營業稅', '兩個月一次'],
   ['brand', '付錢給寄賣品牌', '付款與繳稅・代售貨款', '把代售賣掉的錢付給品牌'],
-  ['self', '撥款給自己（領薪水）', '轉帳・業主提取', '從公司戶轉到你的個人帳戶；還 Essen、智張的錢用首頁的還款卡'],
+  ['self', '撥款給自己（領薪水）', '轉帳・業主提取', '從公司戶轉到你的個人帳戶；還 Essen、句號的錢用首頁的還款卡'],
   ['unsure', '不確定記在哪裡', '待確認', '先記下來，Essen 會幫你歸類']];
 const back = (v, label) => `<button type="button" class="back" data-a="pg" data-v="${v}">${label || '回首頁'}</button>`;
 const md = (d) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
@@ -873,6 +873,15 @@ const bigBtn = (d) => d === 'in'
   ? `<button type="button" class="bigb in" data-a="pg" data-v="in"><i>＋</i><span><b>收到錢</b><small>賣東西、課程、品牌合作、撥款、匯款</small></span></button>`
   : `<button type="button" class="bigb out" data-a="pg" data-v="out"><i>－</i><span><b>付錢出去</b><small>帳單、進貨、運費、繳稅、付品牌</small></span></button>`;
 
+const APP_VER = '2026-12-29b（Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
+// 12/29：Essen 首頁只看還款狀態（Esme 自己按），不放按鈕
+function loanStatus(){
+  const L = S.B.loans || []; if (!L.length) return '';
+  return `<div class="card" style="gap:6px"><b>創業借款還款<small style="color:var(--sub);font-weight:400">（Esme 自己按）</small></b>${L.map((l) => {
+    const st = l.show ? (l.late ? ['逾期未付', '#C0392B', '#FBE3E3'] : ['未付', '#A3471B', '#FCEBDD']) : !l.paid ? ['還沒開始', '#56606D', '#EEF1F4'] : !l.left ? ['已還完', '#245C3B', '#E7F3EC'] : ['已付', '#245C3B', '#E7F3EC'];
+    const sub = !l.left ? '共 ' + l.n + ' 期' : l.show ? '第 ' + (l.paid + 1) + '／' + l.n + ' 期・' + md(l.next) + ' 扣款・$' + fmt(l.amt) : !l.paid ? '第 1 期 ' + l.next.replace(/-/g, '/') + '・$' + fmt(l.amt) : '已還 ' + l.paid + '／' + l.n + ' 期・下次 ' + md(l.next) + '・$' + fmt(l.amt);
+    return `<div class="kv" style="margin:0;align-items:center;gap:8px"><span>${esc(l.name)}<small style="color:var(--sub);display:block">${sub}</small></span><span style="background:${st[2]};color:${st[1]};padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap">${st[0]}</span></div>`; }).join('')}</div>`;
+}
 function essenHome(){
   if (S.issuesMonth !== curMonth()) loadIssues();
   const goods = ACTIONS.filter((a) => a.sec === 'goods').map((a) => chip(S.action === a.id && !S.ctx, 'act', a.id, a.label, 'sq')).join('');
@@ -883,7 +892,7 @@ function essenHome(){
     <div class="big3">${bigBtn('in')}${bigBtn('out')}</div>
     <div><p class="lab">貨品</p><div class="grid g3">${goods}</div></div>
     ${S.action && !S.ctx ? formCard() : ''}
-    ${loanCards()}
+    ${loanStatus()}
     ${lowCard(S.B.counterAlert, true)}
     ${orderHint()}
     <div><p class="lab">管理</p><div class="mg">
@@ -891,7 +900,8 @@ function essenHome(){
       <button type="button" class="mt" data-a="pg" data-v="routine"><span class="badge b">${rd}/${R.length}</span><b>本月例行</b><small>帳單、寄售對帳、繳稅、往來結算</small></button>
       <button type="button" class="mt" data-a="pg" data-v="month"><b>月底結算</b><small>往來結算、付品牌貨款、營業稅、撥存</small></button>
       <button type="button" class="mt" data-a="pg" data-v="adv"><b>進階記帳</b><small>錢進帳、其他轉帳、完整表單，修帳用</small></button>
-    </div></div></div>`;
+    </div></div>
+    <p class="lab" style="margin:8px 4px 0;font-size:12px;line-height:1.6;opacity:.75">程式版本：${esc(APP_VER)}</p></div>`;
 }
 // ───────── Esme：第二批叫貨（只看要叫多少；工廠存貨、已訂、單價可以填，現有庫存只能看）
 function calcFor(P){ const keep = S.P; S.P = P; try { return prodCalc(); } finally { S.P = keep; } }
@@ -1946,8 +1956,7 @@ function renderSet(){
     <button class="save" data-a="login">儲存並連線</button>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
-    ${S.B ? `<div class="card" style="gap:4px"><p class="lab" style="margin:0">程式版本：2026-12-29a（智張分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）</p></div><div class="card"><h3>首頁版本</h3><p class="lab" style="margin:0">預設：Essen 用 Essen 版，其他人用 Esme 版。只影響這台裝置。</p>
-      <div class="grid g2">${chip(role() === 'esme', 'role', 'esme', '<b>Esme 版</b><small>收到錢、付錢出去兩個大按鈕</small>', 'sq two')}${chip(role() === 'essen', 'role', 'essen', '<b>Essen 版</b><small>貨品、記帳、管理（對帳、結算）</small>', 'sq two')}</div></div>` : ''}</div>`;
+    </div>`;
 }
 
 /* ───────── 主繪製 ───────── */
