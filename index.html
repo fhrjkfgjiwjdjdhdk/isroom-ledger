@@ -873,7 +873,7 @@ const bigBtn = (d) => d === 'in'
   ? `<button type="button" class="bigb in" data-a="pg" data-v="in"><i>＋</i><span><b>收到錢</b><small>賣東西、課程、品牌合作、撥款、匯款</small></span></button>`
   : `<button type="button" class="bigb out" data-a="pg" data-v="out"><i>－</i><span><b>付錢出去</b><small>帳單、進貨、運費、繳稅、付品牌</small></span></button>`;
 
-const APP_VER = '2026-12-31a（專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
+const APP_VER = '2026-12-31c（出勤和帳本切換不用重新連線、登入失敗會說明原因、專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
 // 12/29：Essen 首頁只看還款狀態（Esme 自己按），不放按鈕
 function loanStatus(){
   const L = S.B.loans || []; if (!L.length) return '';
@@ -1948,16 +1948,37 @@ function itemCard(s){
 async function loadSummary(){ try { const d = await api({ action: 'summary', month: S.month }); S.summary = d.summary; S.issues = d.issues || []; S.issuesFor = S.month; } catch(e){ toast(e.message); S.summary = { month: S.month, error: true }; } render(); }
 
 /* ───────── 設定 ───────── */
+// 12/31：登入失敗的原因留在畫面上，並說明怎麼處理
+function loginWhy(m){
+  if (m === 'Unknown action') return '這是「專櫃出勤」的網址。這裡要貼「遺室帳本」試算表的 /exec 網址。';
+  if (m === '找不到這位記帳人') return '遺室帳本的「記帳人」分頁裡找不到「' + S.user + '」。請確認有這一列、名稱完全一樣，而且「啟用」有打勾。';
+  if (m === 'PIN 錯誤') return 'PIN 跟遺室帳本「記帳人」分頁裡的不一樣。';
+  if (/fetch|load failed|network|連線失敗/i.test(m)) return '連不到 Google。請確認網路、網址有沒有貼完整，以及部署的存取權是「所有人」。（' + m + '）';
+  return m;
+}
 function renderSet(){
   return `<div class="sec"><div class="card"><h3>連線設定</h3>
     ${field('cfg.url', 'API 網址（Apps Script 部署後 /exec 結尾的網址）', `<input id="cfg.url" type="url" value="${esc(S.url)}" placeholder="https://script.google.com/macros/s/…/exec">`)}
     ${field('cfg.user', '記帳人（與試算表「記帳人」的名稱相同）', `<input id="cfg.user" type="text" value="${esc(S.user)}">`)}
     ${field('cfg.pin', 'PIN', `<input id="cfg.pin" type="password" value="${esc(S.pin)}">`)}
-    <button class="save" data-a="login">儲存並連線</button>
+    <button class="save" data-a="login" ${S.logging ? 'disabled' : ''}>${S.logging ? '連線中，請稍候…' : '儲存並連線'}</button>
+    <div id="lmsg" role="alert">${S.loginErr ? `<div class="hint" style="background:#FBE3E3;color:#8A1F1F"><b>沒有連上</b><br>${esc(S.loginErr)}</div>` : ''}</div>
     <button class="ghost" data-a="logout">清除這台裝置的設定</button>
     <p class="lab">這些資料只存在這台裝置的瀏覽器裡，不會出現在 GitHub 上。</p></div>
     </div>`;
 }
+
+/* ───────── 出勤：疊在帳本上面打開，回帳本時不用重新連線 ───────── */
+function attFrame(){
+  if (S.att && S.attUser === S.user) return S.att; if (S.att) S.att.remove();
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:50;display:none;background:var(--deep);padding-top:env(safe-area-inset-top)';
+  const f = document.createElement('iframe'); f.src = 'attendance.html?from=ledger'; f.title = '專櫃出勤'; f.allow = 'geolocation; clipboard-write'; f.style.cssText = 'display:block;width:100%;height:100%;border:0;background:#EAF0F4;border-bottom:env(safe-area-inset-bottom) solid #fff';
+  d.appendChild(f); document.body.appendChild(d); S.att = d; S.attUser = S.user; return d;
+}
+function openAtt(){ const old = !!S.att && S.attUser === S.user, d = attFrame(); d.style.display = 'block'; document.body.style.overflow = 'hidden'; history.pushState({ att: 1 }, ''); if (old) d.firstChild.contentWindow.postMessage('att-open', location.origin); }
+function hideAtt(){ if (S.att) S.att.style.display = 'none'; document.body.style.overflow = ''; }
+window.addEventListener('popstate', hideAtt);   // 手機往回滑也是回帳本
+window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'att-close') { if (history.state && history.state.att) history.back(); else hideAtt(); } });
 
 /* ───────── 主繪製 ───────── */
 function render(){
@@ -1965,6 +1986,8 @@ function render(){
   const ae = document.activeElement; const fid = ae && ae.id && ae.type !== 'date' ? ae.id : ''; const sel = fid && ae.selectionStart !== undefined ? [ae.selectionStart, ae.selectionEnd] : null;
   $('#who').textContent = S.B ? '記帳人：' + S.user + (S.stale ? '　・更新中…' : '') : '';
   if (S.B && role() === 'counter') { $('#nav').style.gridTemplateColumns = '1fr 1fr 1fr 1fr'; $('#nav').innerHTML = [['add', '今日銷售'], ['disp', '展示品'], ['count', '盤點']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('') + '<button data-a="att"><i></i>出勤</button>'; app.innerHTML = S.tab === 'set' ? renderSet() : S.tab === 'count' ? counterCount() : S.tab === 'disp' ? counterDisp() : counterHome(); return; }
+  // 12/31：已經登入過、正在連線時，不再顯示登入表單
+  if (!S.B && S.wait && S.tab !== 'set') { $('#nav').innerHTML = ''; app.innerHTML = S.wait === 'err' ? `<div class="card"><h3>還沒連上</h3><p style="margin:0">${esc(S.waitErr)}</p><button type="button" class="save" data-a="reboot">再試一次</button><button type="button" class="ghost" data-a="tab" data-v="set">檢查連線設定</button></div>` : `<div class="card"><h3>${esc(S.user)}，正在連線…</h3><p class="lab" style="margin:0">通常要幾秒鐘，不用重新登入。</p></div>`; return; }
   const tabs = [['add', '記一筆'], ['list', '明細'], ['stock', '庫存'], ['report', '月報']];
   $('#nav').style.gridTemplateColumns = 'repeat(' + tabs.length + ',1fr)';
   $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('');
@@ -2011,7 +2034,8 @@ function setPath(path, val){
 }
 const bump = (obj, id, d) => { obj[id] = Math.max(0, (obj[id] || 0) + d); if (!obj[id]) delete obj[id]; };
 const H = {
-  att(){ location.href = 'attendance.html?from=ledger'; },   // 12/31：專櫃帳號的「出勤」入口，打卡是另一個頁面、另一份試算表
+  reboot(){ start(); },
+  att(){ openAtt(); },   // 12/31：專櫃帳號的「出勤」入口，打卡是另一個頁面、另一份試算表
   tab(v){ unzoom(); if (v !== 'list') S.focus = null; if (!S.editing) { S.mark = null; S.keepY = null; } S.tab = v; if (v === 'list') S.items = null; if (v === 'report') S.summary = null; render(); if (role() === 'counter') window.scrollTo(0, 0); },
   act(v){ if (S.editing && v !== S.action) { S.editing = null; initForms(); toast('已取消修改'); } if (S.ctx) { S.ctx = ''; S.anchor = ''; S.action = ''; initForms(); } S.action = S.action === v ? '' : v; if (MGROUP[v] && !S.F.monthly) initMonthly(); render(); },
   pg(v){ if (S.ctx) { S.editing = null; S.ctx = ''; } if (v === 'prod' || v === 'order') { S.P = null; S.oOpen = null; S.recNew = null; S.bomEdit = null; S.tEdit = null; S.ord = null; S.pay = null; } S.page = v; S.action = ''; S.anchor = ''; S.cls = null; render(); window.scrollTo(0, 0); },
@@ -2131,7 +2155,7 @@ const H = {
       if (x[k] && d - out <= 0 && g > 0 && !x.open) { x.open = true; x.auto = true; }
       if (!out && x.auto) { x.open = false; x.auto = false; } }
     render(); },
-  async dpSave(){ const f = S.F.dp; const items = Object.keys(f.sel).map((id) => ({ id, broke: f.sel[id].broke ? 1 : 0, who: f.sel[id].broke ? f.sel[id].who || '' : '', used: f.sel[id].used ? 1 : 0, open: f.sel[id].open ? 1 : 0 })).filter((x) => x.broke || x.used || x.open);
+  async dpSave(){ if (S.stale) return toast('資料更新中，請等幾秒再按'); const f = S.F.dp; const items = Object.keys(f.sel).map((id) => ({ id, broke: f.sel[id].broke ? 1 : 0, who: f.sel[id].broke ? f.sel[id].who || '' : '', used: f.sel[id].used ? 1 : 0, open: f.sel[id].open ? 1 : 0 })).filter((x) => x.broke || x.used || x.open);
     const nw = items.filter((x) => x.broke && !x.who); if (nw.length) return toast('打破的品項請選是誰打破的');
     if (!f.by) return toast('請選是誰處理的'); if (!items.length) return toast('請點選要記的品項');
     S.busy = true; render();
@@ -2140,7 +2164,7 @@ const H = {
   cntBy(v){ S.F.cnt.by = v; render(); },
   cntOk(v){ const r = (S.B.stock || []).find((x) => x.item === v); S.F.cnt.q[v] = String(r ? r.qty : 0); render(); },
   cntAll(){ (S.B.stock || []).forEach((x) => { if (S.F.cnt.q[x.item] === undefined || S.F.cnt.q[x.item] === '') S.F.cnt.q[x.item] = String(x.qty); }); render(); },
-  async cntSave(){ const f = S.F.cnt; const counts = Object.keys(f.q).filter((k) => f.q[k] !== '').map((k) => ({ id: k, qty: Number(f.q[k]), reason: (f.r || {})[k] || '', rnote: (f.rn || {})[k] || '' }));
+  async cntSave(){ if (S.stale) return toast('資料更新中，請等幾秒再按'); const f = S.F.cnt; const counts = Object.keys(f.q).filter((k) => f.q[k] !== '').map((k) => ({ id: k, qty: Number(f.q[k]), reason: (f.r || {})[k] || '', rnote: (f.rn || {})[k] || '' }));
     if (!f.by) return toast('請選是誰盤點的'); if (!counts.length) return toast('請填實際數量');
     const sysQ = (id) => { const r = (S.B.stock || []).find((x) => x.item === id); return r ? r.qty : 0; };
     const miss = counts.filter((c) => c.qty !== sysQ(c.id) && (!c.reason || (c.reason === '其他' && !String(c.rnote).trim())));
@@ -2153,7 +2177,7 @@ const H = {
   csRate(v){ S.F.cs.drate = v; render(); },
   csSeller(v){ S.F.cs.seller = v; render(); },
   csQ(v){ const [id, d] = v.split('|'); const q = S.F.cs.q; q[id] = Math.max(0, (q[id] || 0) + Number(d)); render(); },
-  async csSave(){ const f = S.F.cs; const P0 = S.B.products.reduce((t, p) => t + (f.q[p.id] > 0 ? p.price * f.q[p.id] : 0), 0); const lines = Object.keys(f.q).filter((k) => f.q[k] > 0).map((k) => ({ id: k, qty: f.q[k] }));
+  async csSave(){ if (S.stale) return toast('資料更新中，請等幾秒再按'); const f = S.F.cs; const P0 = S.B.products.reduce((t, p) => t + (f.q[p.id] > 0 ? p.price * f.q[p.id] : 0), 0); const lines = Object.keys(f.q).filter((k) => f.q[k] > 0).map((k) => ({ id: k, qty: f.q[k] }));
     if (!f.seller) return toast('請選是誰賣的'); if (!lines.length) return toast('請填賣了哪些');
     S.busy = true; render();
     try { await api({ action: 'add', tx: { action: 'counterSale', date: f.date, seller: f.seller, lines, coupons: num(f.coupons), discount: csDisc(f, P0), rate: f.dmode === '折' && csRate(f.drate) ? f.drate + ' 折' : '', note: f.note } }); toast('已記下'); const keep = { date: f.date, seller: f.seller }; await boot(true); S.F.cs = Object.assign(csBlank(), keep); } catch(e){ toast(e.message); }
@@ -2243,8 +2267,14 @@ const H = {
   },
   async login(){
     S.url = $('#cfg\\.url').value.trim(); S.user = $('#cfg\\.user').value.trim(); S.pin = $('#cfg\\.pin').value.trim();
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(S.url)) return toast('網址格式不對，應以 /exec 結尾');
-    try { await boot(); LS.set('isl_url', S.url); LS.set('isl_user', S.user); LS.set('isl_pin', S.pin); toast('連線成功'); S.tab = 'add'; render(); } catch(e){ toast(e.message); }
+    if (S.logging) return;
+    S.loginErr = '';
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(S.url)) { S.loginErr = '網址格式不對：要 https://script.google.com/ 開頭、/exec 結尾。'; render(); return; }
+    if (!S.user || !S.pin) { S.loginErr = '記帳人和 PIN 都要填。'; render(); return; }
+    S.logging = true; render();
+    try { await boot(); LS.set('isl_url', S.url); LS.set('isl_user', S.user); LS.set('isl_pin', S.pin); toast('連線成功'); S.wait = ''; S.tab = 'add'; if (S.B.perm === '專櫃') setTimeout(attFrame, 300); }
+    catch(e){ S.loginErr = loginWhy(e.message); }
+    S.logging = false; render();
   },
   logout(){ if (!confirm('清除這台裝置上的連線設定？')) return; ['isl_url', 'isl_user', 'isl_pin'].forEach(LS.del); S.url = S.user = S.pin = ''; S.B = null; render(); }
 };
@@ -2303,12 +2333,23 @@ async function boot(keepForms, keepPB){
   if (!S.month) S.month = d.month;
   if (!S.listMonth) S.listMonth = d.month;
 }
+// 開啟時連線；連線中斷自動再試一次（只有讀資料，重試不會重複記帳）
+async function start(){
+  S.wait = 'ing'; render();
+  for (let i = 0; ; i++) {
+    try { await boot(true, true); S.wait = ''; if (S.B.perm === '專櫃') setTimeout(attFrame, 300); break; }   // 先在背景準備好出勤頁
+    catch(e){ const net = /fetch|load failed|network|連線失敗/i.test(e.message); if (net && i < 1) { await new Promise((r) => setTimeout(r, 1000)); continue; }
+      S.stale = false; if (S.B) { toast(e.message); S.wait = ''; } else if (net) { S.wait = 'err'; S.waitErr = loginWhy(e.message); } else { S.wait = ''; S.loginErr = loginWhy(e.message); S.tab = 'set'; } break; }
+  }
+  render();
+}
 (async function(){
   // 12/23 加速：先用上次存在手機的資料把畫面畫出來，再到背景更新
-  if (S.url && S.user && S.pin) { try { const c = JSON.parse(localStorage.getItem(bootKey()) || 'null'); if (c && c.accounts && c.perm !== '專櫃') { S.B = c; S.stale = true; initForms(); if (!S.month) S.month = c.month; if (!S.listMonth) S.listMonth = c.month; } } catch (e) { /* 沒有快取 */ } }
+  if (S.url && S.user && S.pin) { try { const c = JSON.parse(localStorage.getItem(bootKey()) || 'null'); if (c && c.perm === '專櫃' && c.today === new Date(Date.now() + 288e5).toISOString().slice(0, 10)) { S.B = c; S.stale = true; S.F = { cs: csBlank(c) }; if (!S.month) S.month = c.month; if (!S.listMonth) S.listMonth = c.month; }   // 專櫃：同一天的才先顯示，避免日期錯
+    else if (c && c.accounts && c.perm !== '專櫃') { S.B = c; S.stale = true; initForms(); if (!S.month) S.month = c.month; if (!S.listMonth) S.listMonth = c.month; } } catch (e) { /* 沒有快取 */ } }
   render();
   if (!S.url || !S.user || !S.pin) { S.tab = 'set'; render(); return; }
-  try { await boot(true, true); render(); } catch(e){ toast(e.message); if (!S.B) S.tab = 'set'; S.stale = false; render(); }
+  start();
 })();
 </script>
 </body>
