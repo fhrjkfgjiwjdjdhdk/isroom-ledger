@@ -150,7 +150,7 @@ function render(){
   const ae = document.activeElement, id = ae && ae.id, sel = id && ae.type === 'text' ? ae.selectionStart : null;
   $('#hr').innerHTML = /[?&]from=ledger/.test(location.search) ? '<a class="bk" href="index.html" data-a="bk">‹ 回遺室帳本</a>' : S.B ? '<button data-a="out">登出</button>' : '';
   $('#who').textContent = S.B ? S.B.store + '・' + S.B.me.name + (S.conn ? '・更新中…' : '') : '';
-  $('#navw').hidden = !S.B;
+  $('#navw').hidden = !S.B; if (FRAMED) parent.postMessage({ attN: S.B && S.B.pending ? S.B.pending.length : 0 }, location.origin);
   if (!S.B) { $('#app').innerHTML = S.url && S.user && S.pin && S.conn ? `<div class="card"><h2>${esc(S.user)}，正在連線…</h2><p class="sub">${S.wait || '第一次會久一點，不用重新登入。'}</p></div>` : S.net ? `<div class="card"><h2>還沒連上</h2><p>${S.net}</p><button class="save" data-a="retry">再試一次</button><button class="ghost" data-a="relogin">改用其他帳號登入</button></div>` : login(); }
   else { const T = tabs(); if (!T.some((t) => t[0] === S.tab)) S.tab = boss() ? 'pend' : 'clock';
     $('#nav').innerHTML = T.map(([k,l]) => `<button class="${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''} data-a="tab" data-v="${k}">${l}${k === 'pend' && S.B.pending.length ? '<b>' + S.B.pending.length + '</b>' : ''}</button>`).join('');
