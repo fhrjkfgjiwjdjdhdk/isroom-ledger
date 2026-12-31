@@ -95,11 +95,12 @@ let mt; function msg(t){ const m = $('#msg'); m.textContent = t; m.classList.add
 
 let seq = 0, seen = 0;
 async function api(b){
-  let r, d; const no = ++seq;
-  try { r = await fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, b, { user: S.user, pin: S.pin })) }); d = await r.json(); }
+  let r, d; const no = ++seq, t0 = Date.now();
+  try { r = await fetch(S.url, { method: 'POST', keepalive: b.action === 'busy', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, b, { user: S.user, pin: S.pin })) }); d = await r.json(); }
   catch(e){ const x = new Error('連不上系統'); x.net = true; throw x; }
   if (d.error === 'Unknown action') throw new Error('這是「遺室帳本」的網址。請按「連線網址不對，重新填」，貼上專櫃出勤的員工連結');
   if (d.error) throw new Error(d.error);
+  if (d.ms) S.ms = [Date.now() - t0, d.ms]; if (d.sched) setSch(d.sched);
   S.err = ''; if (d.boot && no > seen) { seen = no; setB(d.boot); }   // 較早送出、較晚回來的舊資料不蓋掉新的
   return d.result || {};
 }
@@ -113,7 +114,7 @@ async function start(){
   const c = cached(); S.net = ''; S.wait = ''; if (c && !S.B) { S.B = c; S.skew = 28800; } S.stale = !!S.B; S.conn = true; render();
   try { await bootRetry(); saveLogin(); }
   catch(e){ if (e.net) S.net = '連不上系統，請確認網路後再試。'; else { S.err = viaLedger ? '帳本和出勤的姓名或 PIN 不一樣，請輸入出勤的 PIN' : e.message; S.pin = ''; S.B = null; S.stale = false; LS.del('att_boot'); } }
-  S.conn = false; render(); }
+  S.conn = false; render(); if (S.B && !S.net) { loadSch(); if (Object.keys(bq()).length) sendBusy(); } }
 function clockNow(){ const t = ((Math.floor(Date.now()/1000) + S.skew) % 86400 + 86400) % 86400; return String(Math.floor(t/3600)).padStart(2,'0') + ':' + String(Math.floor(t%3600/60)).padStart(2,'0'); }
 function locate(){ return new Promise((ok) => { if (!navigator.geolocation) return ok(null); let done = false; const end = (v) => { if (!done) { done = true; ok(v); } }; setTimeout(() => end(null), 10000);
   navigator.geolocation.getCurrentPosition((p) => end({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }), () => end(null), { enableHighAccuracy: true, timeout: 9000, maximumAge: 30000 }); }); }
@@ -163,7 +164,7 @@ function vLog(){ if (!S.day) S.day = S.B.today; const d = S.D && S.D.date === S.
   return `<div class="card list"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="ghost" data-a="day" data-v="-1" aria-label="前一天">‹</button><h2>${md(S.day)}</h2><button class="ghost" data-a="day" data-v="1" aria-label="後一天" ${S.day >= S.B.today ? 'disabled' : ''}>›</button></div>
   ${!d ? '<p class="sub">讀取中…</p>' : d.rows.map((x) => { const L = [x.in.loc, x.out.loc].find((l) => l === '離專櫃較遠'); return `<div class="kv"><span><b>${esc(x.name)}</b><br><small class="sub">${x.shift ? '班表 ' + shiftTxt(x.shift) : '沒有排班'}</small></span><span>${x.in.time || x.out.time ? esc(x.in.time || '沒有') + ' – ' + esc(x.out.time || (S.day === S.B.today ? '還沒' : '沒有')) : '沒有打卡'}<br>${x.in.fixed || x.out.fixed ? '<i class="tag">已修正</i> ' : ''}${x.wait ? '<i class="tag w">申請中</i> ' : ''}${L ? '<i class="tag">定位較遠</i>' : ''}</span></div>`; }).join('') || '<p class="sub">沒有在職員工</p>'}</div><p class="sub">「定位較遠」只供參考。百貨室內定位常會不準，不能只憑這個認定員工沒到班；要確認時，請對照百貨的開櫃紀錄或當天銷售。</p>`; }
 function vSet(){ const link = location.origin + location.pathname + '#' + S.url.split('/')[5]; return `<div class="card"><h2>專櫃位置</h2><p>${S.B.hasPlace ? '已經設定。搬櫃時再重設就好。' : '還沒設定。設定以前也能打卡，只是不會檢查位置。'}</p><button class="save" data-a="place" ${S.busy ? 'disabled' : ''}>${S.busy === 'place' ? '定位中…' : '把現在的位置設成專櫃'}</button><p class="sub">請站在專櫃裡再按。</p></div>
-  <div class="card"><h2>員工連結</h2><p class="sub">傳給員工，用自己的姓名和 PIN 登入。不要公開張貼。</p><p style="font-size:13px" id="link">${esc(link)}</p><button class="ghost" data-a="copy">複製連結</button></div>`; }
+  <div class="card"><h2>員工連結</h2><p class="sub">傳給員工，用自己的姓名和 PIN 登入。不要公開張貼。</p><p style="font-size:13px" id="link">${esc(link)}</p><button class="ghost" data-a="copy">複製連結</button></div>${S.ms ? `<p class="sub">上次連線 ${(S.ms[0] / 1000).toFixed(1)} 秒，其中試算表處理 ${(S.ms[1] / 1000).toFixed(1)} 秒</p>` : ''}`; }
 
 function render(){
   const ae = document.activeElement, id = ae && ae.id, sel = id && (ae.type === 'text' || ae.type === 'textarea') ? ae.selectionStart : null;
@@ -221,7 +222,19 @@ function schCheck(X) {
 const NAME = { '早': '早班', '晚': '晚班', '例': '例假', '休': '休息日', '補': '補休', '國': '國定假日放假', '假': '請假' }, SHORT = { '早': '早', '晚': '晚', '例': '例假', '休': '休息日', '補': '補休', '國': '國定假', '假': '請假', '放': '休' };
 const schN = () => S.B && S.B.sch ? S.B.sch.n : 0, days = (w) => [0,1,2,3,4,5,6].map((i) => addDay(w, i)), sd = (d) => +d.slice(5,7) + '/' + +d.slice(8,10), h1 = (t) => t.slice(3) === '00' ? String(+t.slice(0,2)) : t;
 const defOf = (e, c) => S.C.defs.find((x) => x.code === c && x.pt === (e.title === 'PT'));
-async function loadSch(must){ if (S.sBusy && !must) return; S.sBusy = true; try { S.C = await api({ action: 'sched' }); S.sErr = ''; } catch(e){ S.sErr = e.message; } S.sBusy = false; if (!must) render(); }
+// 班表先用上次存的顯示，背景再更新；正在打字時不重畫，避免中文輸入被打斷
+const typing = () => { const a = document.activeElement; return !!a && /INPUT|TEXTAREA/.test(a.tagName); };
+function setSch(c){ S.C = c; S.cOld = false; S.sErr = ''; LS.set('att_sch', JSON.stringify({ u: S.user, c })); }
+function oldSch(){ if (S.C) return; try { const c = JSON.parse(LS.get('att_sch') || 'null'); if (c && c.u === S.user && c.c.today === S.B.today) { S.C = c.c; S.cOld = true; } } catch(e){} }
+async function loadSch(){ oldSch(); if (S.sBusy) return; S.sBusy = true; try { setSch(await api({ action: 'sched' })); } catch(e){ S.sErr = e.message; } S.sBusy = false; if ((S.tab === 'sch' || S.tab === 'mine') && !typing()) render(); }
+// 不能上班：點了立刻變，停手一秒後把這段時間點的一起存。沒存完就關掉，下次打開會補送
+const bqk = () => 'att_bq_' + (S.B ? S.B.me.id : ''); let bt = 0, bs1 = false, btry = 0;
+function bq(){ try { return JSON.parse(LS.get(bqk()) || '{}') || {}; } catch(e){ return {}; } }
+const isBusy = (d, id) => { const m = S.B && id === S.B.me.id ? bq()[d] : undefined; return m === undefined ? !!S.C.busy[d + '|' + id] : m; };
+async function sendBusy(){ clearTimeout(bt); const m = bq(); if (bs1 || !Object.keys(m).length) return; bs1 = true; S.bErr = '';
+  try { await api({ action: 'busy', days: m }); const now = bq(); Object.keys(m).forEach((d) => { const k = d + '|' + S.B.me.id; if (S.C) { if (m[d]) S.C.busy[k] = 1; else delete S.C.busy[k]; } if (now[d] === m[d]) delete now[d]; }); LS.set(bqk(), JSON.stringify(now)); if (S.C) LS.set('att_sch', JSON.stringify({ u: S.user, c: S.C })); btry = 0; S.bOk = true; }
+  catch(e){ if (e.net) { if (btry++ < 2) bt = setTimeout(sendBusy, 2000 * btry); else { btry = 0; S.bErr = '還沒存好：連不上系統'; } } else { LS.del(bqk()); S.bErr = e.message; } }
+  bs1 = false; if (S.tab === 'mine') render(); if (!S.bErr && !btry && Object.keys(bq()).length) sendBusy(); }
 const week = () => S.C.weeks.find((w) => w.week === S.wk) || S.C.weeks[0], ref = (w) => w.final ? w.final.cells : w.base;
 const src = (w) => w.latest && w.latest.status !== '已核准' ? w.latest.cells : ref(w), dkey = (w) => 'att_dr_' + S.B.me.id + '_' + w.week;
 // 還沒送出的修改存在這支手機；這一週有新版本時就不用舊草稿
@@ -237,11 +250,13 @@ function grid(w, cells, o){ const E = S.C.emps; return `<div class="grid" style=
 function rest(){ return `<div class="key">${[...new Set(S.C.defs.map((x) => (x.code === '早' ? '早班' : '晚班' + (x.pt ? '（PT）' : '')) + ' 中間休息 ' + h1(x.b1) + '–' + h1(x.b2)))].map((t) => '<span>' + esc(t) + '</span>').join('')}</div>`; }
 function checkCard(k, ok){ return (k.err.length ? `<div class="note r"><b>有 ${k.err.length} 項要先改，才能送出</b><ul class="ul">${k.err.map((t) => '<li>' + esc(t) + '</li>').join('')}</ul></div>` : `<div class="note g"><b>檢查通過${ok || ''}</b><span>人數、休息、例假和連續上班天數都符合</span></div>`) + (k.warn.length ? `<div class="note w"><b>要留意，但可以送出</b><ul class="ul">${k.warn.map((t) => '<li>' + esc(t) + '</li>').join('')}</ul></div>` : ''); }
 function sumCard(k){ return `<div class="card"><h2>這週每個人</h2><table><tr><th>姓名</th><th>天數</th><th>時數</th><th>晚班</th><th>週末</th><th>國定假日</th></tr>${k.sum.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.days}</td><td>${x.h}</td><td>${x.late}</td><td>${x.end}</td><td>${x.hol}</td></tr>`).join('')}</table><p class="sub">國定假日上班要加給一天工資。</p></div>`; }
+const oldNote = () => S.sErr ? `<div class="note w"><b>還沒更新到最新班表</b><span>${esc(S.sErr)}</span><button data-a="sre">再試一次</button></div>` : S.cOld ? '<p class="sub">先顯示上次的班表，更新中…</p>' : '';
 const wait1 = () => S.sErr ? `<div class="card"><h2>排班讀不到</h2><p>${esc(S.sErr)}</p><button class="save" data-a="sre">再試一次</button></div>` : '<div class="card"><h2>讀取班表中…</h2></div>';
 function vSch(){ if (!S.C) return wait1(); const w = week(), l = w.latest, [st, col] = state(w), bs = boss(), pend = l && l.status === '待核准';
   const ed = !bs && !pend && (!w.final || S.edit) || (bs && S.edit), D = ed ? draft() : null, cells = ed ? D.cells : src(w), base = ref(w), old = pend && w.final ? w.final.cells : base, df = diffs(cells, ed ? base : l && l.status !== '已核准' ? old : w.base), k = check(cells), due = addDay(w.week, -12), due2 = addDay(w.week, -10), late = !w.final && !pend && S.C.today > due;
   const dep = bs && S.C.canReview && S.B.me.name !== S.C.approver;
-  let h = weekBar((x) => state(x)[0]);
+  let h = oldNote() + weekBar((x) => state(x)[0]);
+  if (S.C.off && S.C.off.length) h += `<div class="note w"><b>${esc(S.C.off.join('、'))} 還沒啟用</b><span>他們的班沒有算進來，所以下面可能會顯示人數不夠。請到試算表「員工」把「啟用」打勾，並確認員工編號沒有改過。</span></div>`;
   h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>${sd(w.week)}–${sd(addDay(w.week,6))}</h2><i class="tag ${col}">${st}</i></div>
     ${w.final && !pend ? `<p class="sub">${esc(w.final.by)}${w.final.proxy ? '（代理）' : ''} ${esc(w.final.doneAt.slice(5).replace('-','/'))} 核准</p>` : pend ? `<p class="sub">${esc(l.from)} ${esc(l.at.slice(5).replace('-','/'))} 送出，等 ${esc(S.C.approver)} 核准</p>` : `<p class="sub" ${late ? 'style="color:#A33B1C;font-weight:700"' : ''}>${late ? '已經超過送出期限 ' + md(due) : md(due) + ' 前送出，' + md(due2) + ' 前核准'}</p>`}
     ${pend && l.note ? `<p><b>店長說明：</b>${esc(l.note)}</p>` : ''}
@@ -259,9 +274,9 @@ function vSch(){ if (!S.C) return wait1(); const w = week(), l = w.latest, [st, 
 function drawPick(){ const [d, id] = S.pick, e = S.C.emps.find((x) => x.id === id), c = (draft().cells[d] || {})[id] || '', pt = e.title === 'PT', L = [['早'],['晚']].concat(pt ? [] : [['休'],['例'],['補']], pt ? [] : S.C.hols[d] ? [['國']] : [], [['假'],['']]);
   $('#sheet').hidden = false; $('#sheet').innerHTML = `<div><h2>${md(d)} ${esc(e.name)}</h2>${S.C.busy[d + '|' + id] ? '<p style="color:#A33B1C">' + esc(e.name) + ' 說這天不能上班</p>' : ''}<div class="g2">${L.map(([k]) => { const x = defOf(e, k); return `<button class="chip ${c === k ? 'on' : ''}" aria-pressed="${c === k}" data-a="pc" data-v="${k}">${k ? NAME[k] : '沒有班'}${x ? `<br><small>${x.s}–${x.e}</small>` : ''}</button>`; }).join('')}</div><button class="ghost" data-a="px">取消</button></div>`; }
 function vMine(){ if (!S.C) return wait1(); const w = week(), me = S.B.me, d0 = S.C.today;
-  return weekBar((x) => x.state) + `<div class="card list"><h2>我的班</h2>${w.state === '暫定' ? '<div class="note w"><b>這是暫定班表</b><span>主管還沒核准，可能會改。</span></div>' : w.state !== '最終' ? '<p class="sub">這一週的班表還沒核准，核准後會顯示在這裡，也會寄信給你。</p>' : ''}
-    ${days(w.week).map((d) => { const c = (w.cells[d] || {})[me.id] || '', x = defOf(me, c), k = d + '|' + me.id; return `<div class="kv" style="align-items:center"><span><b>${md(d)}</b>${S.C.hols[d] ? '<br><small style="color:#A33B1C">' + esc(S.C.hols[d]) + '</small>' : ''}</span><span>${x ? `<b>${x.s}–${x.e}</b><br><small class="sub">休息 ${x.b1}–${x.b2}</small>` : w.state === '還沒排好' ? (d > d0 ? `<button class="chip ${S.C.busy[k] ? 'on' : ''}" aria-pressed="${!!S.C.busy[k]}" data-a="busy" data-v="${k}" ${S.busy ? 'disabled' : ''}>${S.C.busy[k] ? '✓ 不能上班' : '這天不能上班'}</button>` : '') : NAME[c] || '沒有班'}</span></div>`; }).join('')}</div>
-  ${w.state === '還沒排好' ? '<p class="sub">不能上班的日子請先點起來，店長排班時會看到。這不等於請假核准。</p>' : `<div class="card"><h2>大家的班</h2>${grid(w, w.cells, {})}<p class="sub">要換班請找店長，核准後才算數。</p></div>`}`; }
+  return oldNote() + weekBar((x) => x.state) + `<div class="card list"><h2>我的班</h2>${w.state === '暫定' ? '<div class="note w"><b>這是暫定班表</b><span>主管還沒核准，可能會改。</span></div>' : w.state !== '最終' ? '<p class="sub">這一週的班表還沒核准，核准後會顯示在這裡，也會寄信給你。</p>' : ''}
+    ${days(w.week).map((d) => { const c = (w.cells[d] || {})[me.id] || '', x = defOf(me, c), k = d + '|' + me.id; return `<div class="kv" style="align-items:center"><span><b>${md(d)}</b>${S.C.hols[d] ? '<br><small style="color:#A33B1C">' + esc(S.C.hols[d]) + '</small>' : ''}</span><span>${x ? `<b>${x.s}–${x.e}</b><br><small class="sub">休息 ${x.b1}–${x.b2}</small>` : w.state === '還沒排好' ? (d > d0 ? `<button class="chip ${isBusy(d, me.id) ? 'on' : ''}" aria-pressed="${isBusy(d, me.id)}" data-a="busy" data-v="${d}">${isBusy(d, me.id) ? '✓ 不能上班' : '這天不能上班'}</button>` : '') : NAME[c] || '沒有班'}</span></div>`; }).join('')}</div>
+  ${w.state === '還沒排好' ? `<p class="sub" role="status" id="bst">${S.bErr ? '' : Object.keys(bq()).length ? '儲存中…可以繼續點其他天' : S.bOk ? '✓ 已儲存，店長看得到' : '不能上班的日子請先點起來，店長排班時會看到。'}</p>${S.bErr ? `<div class="note r"><b>${esc(S.bErr)}</b><button data-a="bre">再試一次</button></div>` : ''}<p class="sub">這不等於請假核准。</p>` : `<div class="card"><h2>大家的班</h2>${grid(w, w.cells, {})}<p class="sub">要換班請找店長，核准後才算數。</p></div>`}`; }
 
 async function loadDay(){ const d = S.day; try { const r = await api({ action: 'day', date: d }); if (S.day === d) { S.D = r; render(); } } catch(e){ msg(e.message); } }
 const H = {
@@ -290,15 +305,16 @@ const H = {
   edit(){ S.edit = true; render(); scrollTo(0,0); },
   sreset(){ if (!confirm('要把這一週改回' + (week().final ? '最終班表' : '基準表') + '嗎？你改的內容會清掉。')) return; delDraft(); render(); },
   submit(){ const w = week(), D = draft(), k = check(D.cells), df = diffs(D.cells, ref(w)); if (k.err.length) return msg('還有 ' + k.err.length + ' 項不能送出，請先修改'); if (df.length && !D.note.trim()) { msg('請寫改了什麼、為什麼'); const e = $('#s_note'); if (e) e.focus(); return; } if (w.final && !D.agree) return msg('請先確認當事人同意');
-    run('submit', async () => { const r = await api({ action: 'submit', week: w.week, cells: D.cells, note: D.note.trim(), agree: D.agree, seen: w.latest ? w.latest.id : '' }); delDraft(); S.edit = false; await loadSch(true); msg('已送出' + (r.mailed ? '，也寄信通知 ' + S.C.approver + ' 了' : '，請記得告訴 ' + S.C.approver)); }); },
+    run('submit', async () => { const dk = dkey(w), r = await api({ action: 'submit', week: w.week, cells: D.cells, note: D.note.trim(), agree: D.agree, seen: w.latest ? w.latest.id : '' }); LS.del(dk); S.edit = false; msg('已送出' + (r.mailed ? '，也寄信通知 ' + S.C.approver + ' 了' : '，請記得告訴 ' + S.C.approver)); }); },
   srev(ok){ const w = week(), l = w.latest, reply = (S.back.sch || '').trim(), dep = S.B.me.name !== S.C.approver; if (!ok && !reply) { msg('退回要寫原因'); const e = $('#b_sch'); if (e) e.focus(); return; }
     if (ok && !confirm((dep ? '你是代理核准。確定 ' + S.C.approver + ' 這次不處理嗎？\n\n' : '') + '核准後就是最終班表，會通知所有人。')) return;
-    run('review', async () => { const r = await api({ action: 'review', id: l.id, ok, reply }); delete S.back.sch; await loadSch(true); msg(r.status + (r.mailed ? '，已寄信通知' : '')); }); },
+    run('review', async () => { const r = await api({ action: 'review', id: l.id, ok, reply }); delete S.back.sch; msg(r.status + (r.mailed ? '，已寄信通知' : '')); }); },
   syes(){ H.srev(true); }, sno(){ H.srev(false); },
-  busy(v){ const on = !S.C.busy[v]; run('busy', async () => { await api({ action: 'busy', date: v.split('|')[0], on }); if (on) S.C.busy[v] = 1; else delete S.C.busy[v]; msg(on ? '已告訴店長這天不能上班' : '已取消'); }); },
+  busy(d){ const m = bq(), on = !isBusy(d, S.B.me.id); if (on === !!S.C.busy[d + '|' + S.B.me.id] && !bs1) delete m[d]; else m[d] = on; LS.set(bqk(), JSON.stringify(m)); S.bErr = ''; S.bOk = false; btry = 0; clearTimeout(bt); bt = setTimeout(sendBusy, 1000); render(); },
+  bre(){ sendBusy(); render(); },
   bk(){ if (FRAMED) parent.postMessage('att-close', location.origin); else location.href = 'index.html'; },
   relink(){ S.err = ''; S.url = ''; LS.del('att_url'); render(); },
-  out(){ if (!confirm('要登出嗎？下次要重新輸入 PIN。')) return; ['att_user','att_pin','att_for','att_boot'].forEach(LS.del); S.user = S.pin = ''; S.B = S.D = S.f = S.C = null; S.edit = false; Object.keys(localStorage).filter((k) => k.startsWith('att_dr_')).forEach(LS.del); S.tab = ''; S.back = {}; render(); }
+  out(){ if (!confirm('要登出嗎？下次要重新輸入 PIN。')) return; ['att_user','att_pin','att_for','att_boot','att_sch'].forEach(LS.del); S.user = S.pin = ''; S.B = S.D = S.f = S.C = null; S.edit = S.cOld = S.bOk = false; S.bErr = S.sErr = ''; Object.keys(localStorage).filter((k) => k.startsWith('att_dr_')).forEach(LS.del); S.tab = ''; S.back = {}; render(); }
 };
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el && H[el.dataset.a]) { e.preventDefault(); H[el.dataset.a](el.dataset.v); } });
 document.addEventListener('input', (e) => { const d = e.target.dataset; if (d.f) S.f[d.f] = e.target.value; if (d.b) S.back[d.b] = e.target.value; if (d.s) { const D = draft(); D[d.s] = d.s === 'agree' ? e.target.checked : e.target.value; saveDraft(D); } });
@@ -313,7 +329,7 @@ function unzoom(force){ const v = window.visualViewport; if (!force && (!v || v.
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') unzoom(); }, 150));
 document.addEventListener('click', (e) => { if (e.target.closest('header')) unzoom(true); });
 setInterval(() => { const n = $('#now'); if (n) n.textContent = clockNow(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.B && !S.busy) api({ action: 'boot' }).then(() => { const a = document.activeElement; if (!a || !/INPUT|TEXTAREA/.test(a.tagName)) render(); }).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.B) sendBusy(); if (!document.hidden && S.B && !S.busy) api({ action: 'boot' }).then(() => { const a = document.activeElement; if (!a || !/INPUT|TEXTAREA/.test(a.tagName)) render(); }).catch(() => {}); });
 if (S.url && S.user && S.pin) start(); else render();
 </script>
 </body>
