@@ -64,6 +64,7 @@ textarea{font:inherit;width:100%;min-height:76px;border:1px solid var(--line);bo
 .ck{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:15px}.ck input{width:24px;height:24px;min-height:24px;flex:none;appearance:auto;-webkit-appearance:checkbox}
 #sheet{position:fixed;inset:0;z-index:8;background:rgba(19,35,58,.45);display:flex;align-items:flex-end}#sheet[hidden]{display:none}#sheet>div{background:#fff;width:100%;max-width:560px;margin:0 auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + var(--sb));display:flex;flex-direction:column;gap:12px}
 #sheet .g2 button{min-height:54px;line-height:1.25}
+#sheet:not([hidden])~#msg{top:calc(16px + env(safe-area-inset-top));bottom:auto;background:#A33B1C}
 :focus-visible{outline:3px solid #6FA8D8;outline-offset:2px}
 </style>
 </head>
@@ -71,7 +72,7 @@ textarea{font:inherit;width:100%;min-height:76px;border:1px solid var(--line);bo
 <header><div class="hd"><div><h1>專櫃出勤</h1><small id="who"></small></div><span id="hr"></span></div></header>
 <main id="app"></main>
 <nav id="navw" hidden><div id="nav"></div></nav>
-<div id="sheet" role="dialog" aria-modal="true" aria-label="選班別" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-label="選項" hidden></div>
 <div id="msg" role="status" aria-live="polite"></div>
 <script>
 const LS = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
@@ -100,7 +101,7 @@ async function api(b){
   catch(e){ const x = new Error('連不上系統'); x.net = true; throw x; }
   if (d.error === 'Unknown action') throw new Error('這是「遺室帳本」的網址。請按「連線網址不對，重新填」，貼上專櫃出勤的員工連結');
   if (d.error) throw new Error(d.error);
-  if (d.ms) S.ms = [Date.now() - t0, d.ms]; if (d.sched) setSch(d.sched);
+  if (d.ms) S.ms = [Date.now() - t0, d.ms]; if (d.sched) setSch(d.sched); if (d.month) S.M[d.month.month] = d.month;
   S.err = ''; if (d.boot && no > seen) { seen = no; setB(d.boot); }   // 較早送出、較晚回來的舊資料不蓋掉新的
   return d.result || {};
 }
@@ -122,7 +123,7 @@ async function run(name, fn){ if (S.busy) return; S.busy = name; render(); try {
 
 /* ───── 畫面 ───── */
 const boss = () => S.B.me.title === '管理', lead = () => boss() || S.B.me.title === '店長';
-function tabs(){ const t = []; if (!boss()) t.push(['clock','打卡'],['fix','修正申請']); if (lead()) t.push(['pend','待處理'],['log','每天紀錄']); if (lead()) t.push(['sch','排班']); else t.push(['mine','班表']); if (boss()) t.push(['set','設定']); return t; }
+function tabs(){ const t = []; if (!boss()) t.push(['clock','打卡'],['fix','申請']); if (lead()) t.push(['pend','待處理'],['log','出勤紀錄']); if (lead()) t.push(['sch','排班']); else t.push(['mine','班表']); if (boss()) t.push(['set','設定']); return t; }
 function login(){ const need = !S.url; return `<form class="card" id="login"><h2>登入</h2>
   ${need ? '<label>員工連結（主管給你的完整網址）<input id="l_url" type="url" autocomplete="off" placeholder="https://…"></label>' : ''}
   <label>姓名<input id="l_user" type="text" autocomplete="username" value="${esc(S.user)}"></label>
@@ -133,26 +134,49 @@ function login(){ const need = !S.url; return `<form class="card" id="login"><h2
 // 「知道了」：通知馬上收起來，背景再存；不鎖住打卡等其他按鈕。沒存到的下次打開再補存
 const ackk = () => 'att_ack_' + S.B.me.id; function acked(){ try { return JSON.parse(LS.get(ackk()) || '{}') || {}; } catch(e){ return {}; } }
 let as1 = false;
-async function sendAck(){ if (as1 || !S.B) return; const w = (S.B.reqs || []).filter((r) => r.status !== '待處理' && !r.read && acked()[r.id]); if (!w.length) return; as1 = true;
-  try { for (const r of w) { await api({ action: 'read', id: r.id }); if (!S.B) break; const m = acked(); delete m[r.id]; LS.set(ackk(), JSON.stringify(m)); (S.B.reqs || []).forEach((x) => { if (x.id === r.id) x.read = true; }); } if (S.B) LS.set('att_boot', JSON.stringify({ u: S.user, b: S.B })); } catch(e){} as1 = false; }
-function notices(){ return (S.B.reqs || []).filter((r) => r.status !== '待處理' && !r.read && !acked()[r.id]).map((r) => `<div class="note ${r.status === '已核准' ? 'g' : 'r'}"><b>${esc(r.by)} ${r.status === '已核准' ? '核准了' : '沒有核准'}你的修正申請</b><span>${md(r.date)} ${esc(r.kind)} → ${esc(r.time)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</span><button data-a="read" data-v="${esc(r.id)}">知道了</button></div>`).join(''); }
+async function sendAck(){ if (as1 || !S.B) return; const all = () => (S.B.reqs || []).concat(S.B.leaves || []), w = all().filter((r) => r.status !== '待處理' && !r.read && acked()[r.id]); if (!w.length) return; as1 = true;
+  try { for (const r of w) { await api({ action: 'read', id: r.id }); if (!S.B) break; const m = acked(); delete m[r.id]; LS.set(ackk(), JSON.stringify(m)); all().forEach((x) => { if (x.id === r.id) x.read = true; }); } if (S.B) LS.set('att_boot', JSON.stringify({ u: S.user, b: S.B })); } catch(e){} as1 = false; }
+const lvD = (x) => md(x.from) + (x.to !== x.from ? '–' + md(x.to) : '') + (x.span ? ' ' + esc(x.span.replace('-', '–')) : x.to === x.from ? ' 整天' : '');
+function notices(){ return (S.B.leaves || []).filter((r) => ['已核准','未核准','已取消'].indexOf(r.status) > -1 && !r.read && !acked()[r.id]).map((r) => `<div class="note ${r.status === '已核准' ? 'g' : 'r'}"><b>${esc(r.by)} ${r.status === '已核准' ? '核准了你的請假' : r.status === '已取消' ? '取消了你的請假' : '沒有核准你的請假'}</b><span>${lvD(r)} ${esc(r.type)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</span><button data-a="read" data-v="${esc(r.id)}">知道了</button></div>`).join('') + (S.B.reqs || []).filter((r) => r.status !== '待處理' && !r.read && !acked()[r.id]).map((r) => `<div class="note ${r.status === '已核准' ? 'g' : 'r'}"><b>${esc(r.by)} ${r.status === '已核准' ? '核准了' : '沒有核准'}你的修正申請</b><span>${md(r.date)} ${esc(r.kind)} → ${esc(r.time)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</span><button data-a="read" data-v="${esc(r.id)}">知道了</button></div>`).join(''); }
 const shiftTxt = (s) => s ? esc(s.start) + '–' + esc(s.end) + (s.note ? '（' + esc(s.note) + '）' : '') : '';
+// 班表外的時間：員工自己說有沒有在工作
+const asks = () => (S.B.ask || []).filter((x) => !(S.eq || {})[x.date]);
+const offDay = (x) => !!(x.lv && !x.in.time && !x.out.time && (x.lv.wait || x.lv.ok.some((v) => !v.span)));
+function askNotes(){ return S.stale ? '' : asks().map((x) => `<div class="note w"><b>${md(x.date)} 比班表多 ${x.extra} 分鐘</b><span>這段時間有在工作嗎？</span><button data-a="ext" data-v="${x.date}">回答</button></div>`).join(''); }
 function vClock(){
+  if (S.mym) return '<button class="ghost" data-a="mym">‹ 回打卡</button>' + vMonth();
   const B = S.B, d = B.day, i = d.in.time, o = d.out.time;
-  const miss = S.stale ? [] : B.recent.filter((x) => !x.wait && (!x.in.time || !x.out.time));
+  const miss = S.stale ? [] : B.recent.filter((x) => !x.wait && !offDay(x) && (!x.in.time || !x.out.time));
   const big = o ? '' : i ? `<button class="big out" data-a="clock" data-v="out" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : S.busy ? '請等一下…' : '下班打卡'}</button>` : `<button class="big" data-a="clock" data-v="in" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : S.busy ? '請等一下…' : '上班打卡'}</button>`;
-  return notices() + miss.map((x) => `<div class="note w"><b>${md(x.date)} 沒有${!x.in.time && !x.out.time ? '打卡' : !x.in.time ? '上班卡' : '下班卡'}</b><button data-a="goFix" data-v="${x.date}|${!x.in.time ? 'in' : 'out'}">申請補打卡</button></div>`).join('') +
-  `<div class="card"><p class="sub">${md(B.today)}・${d.shift ? '今天的班 ' + shiftTxt(d.shift) : d.unk ? '班別更新中…' : '班表上今天沒有你的班'}</p><div class="now" id="now">${clockNow()}</div>
+  return notices() + askNotes() + miss.map((x) => `<div class="note w"><b>${md(x.date)} 沒有${!x.in.time && !x.out.time ? '打卡' : !x.in.time ? '上班卡' : '下班卡'}</b><button data-a="goFix" data-v="${x.date}|${!x.in.time ? 'in' : 'out'}">申請補打卡</button></div>`).join('') +
+  `<div class="card"><p class="sub">${md(B.today)}・${d.lv && d.lv.ok.length ? '今天有請假（' + esc(d.lv.ok.map((v) => v.type + (v.span ? ' ' + v.span : '')).join('、')) + '）・' : ''}${d.shift ? '今天的班 ' + shiftTxt(d.shift) : d.unk ? '班別更新中…' : '班表上今天沒有你的班'}</p><div class="now" id="now">${clockNow()}</div>
     ${i || o ? `<div class="g2"><div><p class="sub">上班</p><b>${esc(i || '沒有打卡')}</b></div><div><p class="sub">下班</p><b>${esc(o || '還沒打卡')}</b></div></div>` : ''}${big}
     ${!i && !o ? `<button class="ghost" data-a="clock" data-v="outOnly" ${S.busy ? 'disabled' : ''}>上班時忘了打卡，現在要打下班卡</button>` : ''}
-    ${o ? '<p class="sub">今天的下班卡打好了。時間不對，請用「修正申請」。</p>' : '<p class="sub">按下打卡時才會讀取位置，只記錄離專櫃多遠，不會存你的座標。定位不準不影響打卡和工時。</p>'}</div>
+    ${o ? '<p class="sub">今天的下班卡打好了。時間不對，請用「申請 › 修正打卡」。</p>' : '<p class="sub">按下打卡時才會讀取位置，只記錄離專櫃多遠，不會存你的座標。定位不準不影響打卡和工時。</p>'}</div>
   ${B.next ? `<div class="card"><p class="sub">下一個班</p><b>${md(B.next.date)} ${shiftTxt(B.next)}</b></div>` : ''}
-  <div class="card list"><h2>最近 14 天</h2>${B.recent.map((x) => `<div class="kv"><span>${md(x.date)}</span><span>${esc(x.in.time || '沒有')} – ${esc(x.out.time || '沒有')} ${x.in.fixed || x.out.fixed ? '<i class="tag">已修正</i>' : ''}${x.wait ? '<i class="tag w">申請中</i>' : ''}</span></div>`).join('') || '<p class="sub">還沒有紀錄</p>'}</div>`;
+  <div class="card list"><h2>最近 14 天</h2>${B.recent.map((x) => `<div class="kv"><span>${md(x.date)}</span><span>${offDay(x) ? (x.lv.ok.length ? '請假' : '請假申請中') : esc(x.in.time || '沒有') + ' – ' + esc(x.out.time || '沒有')} ${x.in.fixed || x.out.fixed ? '<i class="tag">已修正</i>' : ''}${x.wait ? '<i class="tag w">申請中</i>' : ''}</span></div>`).join('') || '<p class="sub">還沒有紀錄</p>'}</div>
+  <button class="ghost" data-a="mym">看我的月工時</button>`;
 }
 const WHY = ['忘記打卡','手機沒電','網路不通','時間不對','其他'];
+const LT = { '事假': '不給薪，一年最多 14 天', '家庭照顧假': '照顧家人用，可以按小時請，算在事假裡', '病假': '沒住院的，一年 30 天內給半薪', '生理假': '每月 1 天，不用證明', '特休': '到職滿 6 個月才有', '婚假': '14 天，薪水照付', '喪假': '3 到 8 天，看親屬關係，薪水照付', '公傷病假': '因為工作受傷或生病', '公假': '依法令給假，薪水照付', '其他': '請在說明寫清楚' };
+const seg2 = () => `<div class="g2">${[['','修正打卡'],['1','請假']].map(([v,t]) => `<button class="chip ${(S.fx || '') === v ? 'on' : ''}" aria-pressed="${(S.fx || '') === v}" data-a="fx" data-v="${v}">${t}</button>`).join('')}</div>`;
+const LST = { '已核准': 'g', '未核准': 'r', '已取消': 'r', '待處理': 'w' };
+function vLeave(){ const f = S.lf = S.lf || { type: '', part: false, from: S.B.today, to: S.B.today, s: '', e: '', why: '' }, lo = addDay(S.B.today, -30), hi = addDay(S.B.today, 180);
+  return notices() + seg2() + `<div class="card"><h2>申請請假</h2><div><p class="sub" style="margin-bottom:6px">假別</p><div class="chips">${Object.keys(LT).map((w) => `<button class="chip ${f.type === w ? 'on' : ''}" aria-pressed="${f.type === w}" data-a="lt" data-v="${w}">${w}</button>`).join('')}</div>${f.type ? `<p class="sub" style="margin-top:8px">${LT[f.type]}</p>` : ''}</div>
+    <div class="g2">${[['','整天'],['1','幾小時']].map(([v,t]) => `<button class="chip ${f.part === !!v ? 'on' : ''}" aria-pressed="${f.part === !!v}" data-a="lp" data-v="${v}">${t}</button>`).join('')}</div>
+    <label>${f.part ? '日期' : '開始'}<input id="l_from" data-l="from" type="date" value="${esc(f.from)}" min="${lo}" max="${hi}"></label>
+    ${f.part ? `<div class="g2"><label>從<input id="l_s" data-l="s" type="time" value="${esc(f.s)}"></label><label>到<input id="l_e" data-l="e" type="time" value="${esc(f.e)}"></label></div>` : `<label>結束<input id="l_to" data-l="to" type="date" value="${esc(f.to)}" min="${lo}" max="${hi}"></label>`}
+    <label>說明${f.type === '其他' ? '（必填）' : '（選填，不用寫病情）'}<input id="l_why" data-l="why" type="text" maxlength="150" value="${esc(f.why)}"></label>
+    <button class="save" data-a="lsend" ${S.busy ? 'disabled' : ''}>${S.busy === 'leave' ? '送出中…' : '送出請假'}</button><p class="sub">PT 的天數和薪水照工時比例算。臨時生病可以事後補請，也請先跟店長說一聲。</p></div>
+  <div class="card list"><h2>我的請假</h2>${(S.B.leaves || []).map((r) => `<div class="kv"><span>${lvD(r)}<br><small class="sub">${esc(r.type)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</small></span><span style="text-align:right"><i class="tag ${LST[r.status] || ''}">${esc(r.status)}</i>${r.status === '待處理' ? `<br><button class="chip" data-a="lback" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>收回</button>` : ''}</span></div>`).join('') || '<p class="sub">還沒有請過假</p>'}</div>`; }
+const gapTxt = (x) => x.gap && x.gap.length ? x.gap.map((g) => md(g.date) + ' ' + esc(g.start) + '–' + esc(g.end)).join('、') : '';
+function lvPend(){ return (S.B.lpend || []).map((r) => `<div class="card"><h2>${esc(r.name)}・請假</h2><p><b>${lvD(r)}</b>　${esc(r.type)}</p>${r.why ? '<p>說明：' + esc(r.why) + '</p>' : ''}${gapTxt(r) ? `<div class="note w"><b>核准後要找人代班</b><span>${gapTxt(r)}</span></div>` : ''}${['事假','特休','其他'].indexOf(r.type) < 0 ? '<p class="sub">這是法律規定的假，符合條件就要給，不能因為缺人拒絕。除了生理假，需要時可以請他補證明。</p>' : r.type === '特休' ? '<p class="sub">特休日期由員工決定。真的缺人，可以跟他商量改天。</p>' : ''}
+    <label>說明（不核准時必填）<input type="text" maxlength="150" data-b="${esc(r.id)}" id="b_${esc(r.id)}" value="${esc(S.back[r.id] || '')}"></label><div class="g2"><button class="ghost" data-a="lno" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>不核准</button><button class="save" data-a="lyes" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>核准</button></div></div>`).join(''); }
+function lvOn(){ const L = S.B.lvOn || []; return L.length ? `<div class="card list"><h2>已核准的請假</h2>${L.map((r) => `<div class="kv"><span><b>${esc(r.name)}</b> ${lvD(r)}<br><small class="sub">${esc(r.type)}</small>${gapTxt(r) ? `<br><small style="color:#A33B1C">還沒找人代班：${gapTxt(r)}</small>` : ''}</span><button class="chip" data-a="lx" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>取消</button></div>`).join('')}</div>` : ''; }
 function vFix(){
+  if (S.fx) return vLeave();
   const f = S.f = S.f || { date: S.B.today, kind: '', time: '', w: '', more: '' };
-  return notices() + `<div class="card"><h2>申請修正打卡</h2>
+  return notices() + seg2() + `<div class="card"><h2>申請修正打卡</h2>
     <label>日期<input id="f_date" data-f="date" type="date" value="${esc(f.date)}" max="${S.B.today}" min="${addDay(S.B.today, -S.B.maxDays)}"></label>
     <div><p class="sub" style="margin-bottom:6px">要修正哪一個</p><div class="g2">${[['in','上班'],['out','下班']].map(([k,l]) => `<button class="chip ${f.kind === k ? 'on' : ''}" aria-pressed="${f.kind === k}" data-a="fk" data-v="${k}">${l}</button>`).join('')}</div></div>
     <label>正確時間<input id="f_time" data-f="time" type="time" value="${esc(f.time)}"></label>
@@ -161,24 +185,63 @@ function vFix(){
     <button class="save" data-a="send" ${S.busy ? 'disabled' : ''}>${S.busy === 'send' ? '送出中…' : '送出申請'}</button></div>
   <div class="card list"><h2>我的申請</h2>${S.B.reqs.map((r) => `<div class="kv"><span>${md(r.date)} ${esc(r.kind)}<br><small class="sub">${esc(r.old || '沒有打卡')} → ${esc(r.time)}・${esc(r.why)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</small></span><span><i class="tag ${r.status === '已核准' ? 'g' : r.status === '未核准' ? 'r' : 'w'}">${esc(r.status)}</i></span></div>`).join('') || '<p class="sub">還沒有申請過</p>'}</div>`;
 }
-function vPend(){ const L = S.B.pending; return notices() + (L.length ? L.map((r) => `<div class="card"><h2>${esc(r.name)}・${md(r.date)} ${esc(r.kind)}</h2>
+function vPend(){ const L = S.B.pending, lp = lvPend(); return notices() + lp + (L.length ? L.map((r) => `<div class="card"><h2>${esc(r.name)}・${md(r.date)} ${esc(r.kind)}</h2>
     <div class="g2"><div><p class="sub">原本</p><b>${esc(r.old || '沒有打卡')}</b></div><div><p class="sub">改成</p><b>${esc(r.time)}</b></div></div><p>原因：${esc(r.why)}</p>
     <label>說明（不核准時必填）<input type="text" maxlength="150" data-b="${esc(r.id)}" id="b_${esc(r.id)}" value="${esc(S.back[r.id] || '')}"></label>
-    <div class="g2"><button class="ghost" data-a="no" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>不核准</button><button class="save" data-a="yes" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>核准</button></div></div>`).join('') + '<p class="sub">不核准不代表可以不給薪。當天確實有上班，就要跟員工確認正確時間後補上。</p>' : '<div class="card"><h2>沒有待處理的申請</h2><p class="sub">員工送出修正申請後會出現在這裡。</p></div>'); }
-function vLog(){ if (!S.day) S.day = S.B.today; const d = S.D && S.D.date === S.day ? S.D : null;
-  return `<div class="card list"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="ghost" data-a="day" data-v="-1" aria-label="前一天">‹</button><h2>${md(S.day)}</h2><button class="ghost" data-a="day" data-v="1" aria-label="後一天" ${S.day >= S.B.today ? 'disabled' : ''}>›</button></div>
-  ${!d ? '<p class="sub">讀取中…</p>' : d.rows.map((x) => { const L = [x.in.loc, x.out.loc].find((l) => l === '離專櫃較遠'); return `<div class="kv"><span><b>${esc(x.name)}</b><br><small class="sub">${x.shift ? '班表 ' + shiftTxt(x.shift) : '沒有排班'}</small></span><span>${x.in.time || x.out.time ? esc(x.in.time || '沒有') + ' – ' + esc(x.out.time || (S.day === S.B.today ? '還沒' : '沒有')) : '沒有打卡'}<br>${x.in.fixed || x.out.fixed ? '<i class="tag">已修正</i> ' : ''}${x.wait ? '<i class="tag w">申請中</i> ' : ''}${L ? '<i class="tag">定位較遠</i>' : ''}</span></div>`; }).join('') || '<p class="sub">沒有在職員工</p>'}</div><p class="sub">「定位較遠」只供參考。百貨室內定位常會不準，不能只憑這個認定員工沒到班；要確認時，請對照百貨的開櫃紀錄或當天銷售。</p>`; }
+    <div class="g2"><button class="ghost" data-a="no" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>不核准</button><button class="save" data-a="yes" data-v="${esc(r.id)}" ${S.busy ? 'disabled' : ''}>核准</button></div></div>`).join('') + '<p class="sub">不核准不代表可以不給薪。當天確實有上班，就要跟員工確認正確時間後補上。</p>' : lp ? '' : '<div class="card"><h2>沒有待處理的申請</h2><p class="sub">員工送出修正打卡或請假後會出現在這裡。</p></div>') + lvOn(); }
+const seg = () => `<div class="g2">${[['','每天'],['1','月工時']].map(([v,t]) => `<button class="chip ${(S.seg || '') === v ? 'on' : ''}" aria-pressed="${(S.seg || '') === v}" data-a="seg" data-v="${v}">${t}</button>`).join('')}</div>`;
+function vLog(){ if (S.seg) return seg() + vMonth(); if (!S.day) S.day = S.B.today; const d = S.D && S.D.date === S.day ? S.D : null;
+  return seg() + `<div class="card list"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="ghost" data-a="day" data-v="-1" aria-label="前一天">‹</button><h2>${md(S.day)}</h2><button class="ghost" data-a="day" data-v="1" aria-label="後一天" ${S.day >= S.B.today ? 'disabled' : ''}>›</button></div>
+  ${!d ? '<p class="sub">讀取中…</p>' : d.rows.map((x) => { const L = [x.in.loc, x.out.loc].find((l) => l === '離專櫃較遠'); return `<div class="kv"><span><b>${esc(x.name)}</b><br><small class="sub">${x.shift ? '班表 ' + shiftTxt(x.shift) : '沒有排班'}</small></span><span>${x.in.time || x.out.time ? esc(x.in.time || '沒有') + ' – ' + esc(x.out.time || (S.day === S.B.today ? '還沒' : '沒有')) : x.lv && x.lv.ok.length ? '請假' : '沒有打卡'}<br>${x.in.fixed || x.out.fixed ? '<i class="tag">已修正</i> ' : ''}${x.wait ? '<i class="tag w">申請中</i> ' : ''}${L ? '<i class="tag">定位較遠</i>' : ''}</span></div>`; }).join('') || '<p class="sub">沒有在職員工</p>'}</div><p class="sub">「定位較遠」只供參考。百貨室內定位常會不準，不能只憑這個認定員工沒到班；要確認時，請對照百貨的開櫃紀錄或當天銷售。</p>`; }
 function vSet(){ const link = location.origin + location.pathname + '#' + S.url.split('/')[5]; return `<div class="card"><h2>專櫃位置</h2><p>${S.B.hasPlace ? '已經設定。搬櫃時再重設就好。' : '還沒設定。設定以前也能打卡，只是不會檢查位置。'}</p><button class="save" data-a="place" ${S.busy ? 'disabled' : ''}>${S.busy === 'place' ? '定位中…' : '把現在的位置設成專櫃'}</button><p class="sub">請站在專櫃裡再按。</p></div>
   <div class="card"><h2>員工連結</h2><p class="sub">傳給員工，用自己的姓名和 PIN 登入。不要公開張貼。</p><p style="font-size:13px" id="link">${esc(link)}</p><button class="ghost" data-a="copy">複製連結</button></div>${S.ms ? `<p class="sub">上次連線 ${(S.ms[0] / 1000).toFixed(1)} 秒，其中試算表處理 ${(S.ms[1] / 1000).toFixed(1)} 秒</p>` : ''}`; }
+
+/* ───── 月工時 ───── */
+S.M = {}; S.dq = {};
+const mon0 = () => S.mon || S.B.today.slice(0,7), addMon = (m, n) => { const d = new Date(m + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0,7); };
+const fh = (n) => n < 60 && n ? n + ' 分' : Math.floor(n / 60) + ' 小時' + (n % 60 ? ' ' + n % 60 + ' 分' : '');
+async function loadMonth(){ const m = mon0(); S.mErr = ''; try { S.M[m] = await api({ action: 'month', month: m }); } catch(e){ S.mErr = e.message; } if (!typing()) render(); }
+const pendN = () => S.B ? (S.B.pending || []).length + (S.B.lpend || []).length : 0;
+const extN = () => S.B && S.B.extN || 0;
+const ISS = { wait: '修正打卡還沒處理', lwait: '請假還沒處理', none: '有排班，但沒有打卡', in: '缺上班卡', out: '缺下班卡', bad: '下班早於上班', extra: '' };
+function mDay(x, t){ const k = x.date + '|' + t.id, qd = S.dq[k], act = t.can && !qd ? (x.issue === 'none' ? ['沒上班','確認沒上班'] : x.extra > 0 && ['extra','ask',''].indexOf(x.issue) > -1 ? ['班外', x.issue === 'extra' ? '確認' : x.issue === 'ask' ? '代為確認' : '修改'] : null) : null;
+  const L = [], own = t.id === S.B.me.id, eq = own && (S.eq || {})[x.date], sy = x.say, sayT = sy ? (sy.work ? '員工說多做 ' + sy.n + ' 分：' + esc(sy.why) : '員工說沒有工作') : '';
+  if (x.issue) L.push(`<span style="color:#A33B1C">${x.issue === 'ask' ? '比班表多 ' + x.extra + ' 分，' + (own ? '請回答有沒有在工作' : '等員工說明') : x.issue === 'extra' ? '比班表多 ' + x.extra + ' 分，' + (t.can ? '要確認' : '等主管確認') : ISS[x.issue]}</span>`);
+  if (x.dec && x.dec.kind === '班外') L.push('比班表多 ' + x.extra + ' 分，計入 ' + x.dec.n + ' 分（' + esc(x.dec.by) + (x.dec.note ? '：' + esc(x.dec.note) : '') + '）'); else if (x.dec) L.push('沒上班（' + esc(x.dec.by) + '：' + esc(x.dec.note) + '）'); else if (!x.issue && x.extra) L.push('比班表多 ' + x.extra + ' 分，沒有計入');
+  if (sayT) L.push(own ? sayT.replace('員工說', '你回答') : sayT);
+  if (x.short && !(x.dec && x.dec.kind === '沒上班')) L.push('少上 ' + x.short + ' 分'); if (x.over) L.push('<span style="color:#A33B1C">當天超過 12 小時</span>'); if (x.sum && x.code === '例') L.push('<span style="color:#A33B1C">例假原則上不能出勤</span>'); else if (x.sum && x.code === '休') L.push('休息日出勤');
+  if (x.leave) L.push('請假：' + esc(x.leave) + (x.lvMin ? '（' + fh(x.lvMin) + '）' : ''));
+  if (qd || eq) L.push('儲存中…');
+  return `<div class="kv"><span><b>${md(x.date)}</b>${x.hol ? ' <small style="color:#A33B1C">' + esc(x.hol) + '</small>' : ''}<br><small class="sub">${x.shift ? '班表 ' + esc(x.shift.start) + '–' + esc(x.shift.end) : x.code ? NAME[x.code] || '' : '沒有排班'}</small>${L.map((z) => '<br><small>' + z + '</small>').join('')}</span><span style="text-align:right;white-space:nowrap">${x.in || x.out ? esc(x.in || '沒有') + ' – ' + esc(x.out || '沒有') + (x.sum ? '<br><b>' + fh(x.sum) + '</b>' : '') : ''}${act ? `<br><button class="chip" data-a="dec" data-v="${act[0]}|${esc(k)}">${act[1]}</button>` : ''}${own && !eq && x.extra > 0 && !x.dec && ['ask','extra',''].indexOf(x.issue) > -1 ? `<br><button class="chip" data-a="ext" data-v="${x.date}">${x.issue === 'ask' ? '回答' : sy ? '修改' : '我有在工作'}</button>` : ''}</span></div>`; }
+function vMonth(){ const m = mon0(), r = S.M[m], now = S.B.today.slice(0,7), mine = !lead() || S.mym;
+  const bar = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="ghost" data-a="mon" data-v="-1" aria-label="上個月">‹</button><h2>${+m.slice(0,4)} 年 ${+m.slice(5)} 月</h2><button class="ghost" data-a="mon" data-v="1" aria-label="下個月" ${m >= now ? 'disabled' : ''}>›</button></div>${r && !r.ended ? '<p class="sub">這個月還沒過完，先算到目前為止。</p>' : ''}${S.mErr ? `<p style="color:#A33B1C">${esc(S.mErr)}</p><button class="ghost" data-a="mre">再試一次</button>` : !r ? '<p class="sub">計算中…</p>' : ''}</div>`; if (!r) return bar;
+  const R = r.rows.filter((t) => !mine || t.id === S.B.me.id), todo = R.reduce((a, t) => a + t.todo, 0), wk = Object.keys(S.dq).length;
+  let h = bar; if (r.settled) h += r.settled.changed.length ? `<div class="note w"><b>結算後有變動：${esc(r.settled.changed.join('、'))}</b><span>${esc(r.settled.by)} ${esc(r.settled.at.slice(5).replace('-','/'))} 結算過。${boss() ? '確認後請重新結算，舊的會保留。' : ''}</span></div>` : `<div class="note g"><b>已結算</b><span>${esc(r.settled.by)} ${esc(r.settled.at.slice(5).replace('-','/'))}</span></div>`;
+  if (todo) h += `<div class="note w"><b>還有 ${todo} 天要處理，工時還沒算進去</b><span>${mine ? '缺卡請用「申請 › 修正打卡」補；班表外的時間請按「回答」。' : '缺卡請員工用「申請 › 修正打卡」補；班表外有工作的時間請按「確認」。'}</span></div>`;
+  h += R.map((t) => { const K = (n, l, u) => n ? `<div class="kv"><span>${l}</span><b>${u || fh(n)}</b></div>` : '', open = mine || S.op === t.id, ds = t.days.filter((x) => x.issue || S.dq[x.date + '|' + t.id]);
+    return `<div class="card list"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2>${esc(t.name)}</h2><b style="font-size:20px">${fh(t.total)}</b></div><p class="sub">上班 ${t.n} 天，已扣掉中間休息</p>
+    ${K(t.plus,'未滿 8 小時的加時')}${K(t.ot1,'加班：前 2 小時')}${K(t.ot2,'加班：超過 2 小時')}${K(t.rest,'休息日或例假出勤')}${K(t.holN,'國定假日出勤',t.holN + ' 天，' + fh(t.hol))}${K(t.short,'少上時數')}${K(t.absent,'沒上班',t.absent + ' 天')}${K(t.L['補'],'補休',t.L['補'] + ' 天')}${K(t.L['國'],'國定假日放假',t.L['國'] + ' 天')}${Object.keys(t.lv || {}).map((k) => K(t.lv[k], esc(k))).join('')}${K(t.L['假'],'班表寫請假，但沒有請假單',t.L['假'] + ' 天')}
+    ${t.loose ? `<p class="sub">班表外的時間，合計 ${t.loose} 分，沒有計入。${mine ? '上班前或下班後 ' + r.thr + ' 分鐘以內，預設只是早到或晚打卡；如果那天有在工作，請按「我有在工作」。' : ''}</p>` : ''}${t.ot1 + t.ot2 + t.rest > 2760 ? '<p style="color:#A33B1C">加班和休息日出勤合計超過 46 小時，超過一般每月上限。</p>' : ''}
+    ${!open && ds.length ? ds.map((x) => mDay(x, t)).join('') : ''}${open ? t.days.map((x) => mDay(x, t)).join('') || '<p class="sub">還沒有紀錄</p>' : ''}${mine ? '' : `<button class="ghost" data-a="op" data-v="${esc(t.id)}">${open ? '收起每天明細' : '看每天明細'}</button>`}</div>`; }).join('');
+  if (boss() && r.ended) h += `<div class="card"><button class="save" data-a="settle" ${S.busy || !r.canSettle || wk || (r.settled && !r.settled.changed.length) ? 'disabled' : ''}>${S.busy === 'settle' ? '結算中…' : r.settled ? '重新結算' : '結算 ' + +m.slice(5) + ' 月工時'}</button><p class="sub">${r.canSettle ? '結算會存進試算表「月工時」，算薪以那一份為準。' : '要先處理完上面標示的日子，才能結算。'}</p></div>`;
+  return h + '<p class="sub">中間休息照班表扣。沒有休到的話請告訴主管，那段時間也要算工時。</p>'; }
+function decDay(){ const [k, d, id] = S.dec.v.split('|'), r = S.M[d.slice(0,7)], t = r && r.rows.find((x) => x.id === id); return { k, d, id, t, x: t && t.days.find((y) => y.date === d) }; }
+function sendExt(x, work, n, why){ const d = x.date; S.eq = S.eq || {}; S.eq[d] = 1; S.ext = null; render();
+  api({ action: 'explain', date: d, extra: x.extra, work, n, why }).then(() => { delete S.eq[d]; if (S.M[d.slice(0,7)]) loadMonth(); if (!typing()) render(); }, (e) => { delete S.eq[d]; msg(md(d) + ' 沒有存到，請再回答一次：' + e.message); render(); }); }
+function extDay(){ const d = S.ext.date, a = (S.B.ask || []).find((x) => x.date === d); if (a) return a; const m = S.M[d.slice(0,7)], t = m && m.rows.find((x) => x.id === S.B.me.id); return t && t.days.find((x) => x.date === d); }
+function drawExt(){ const x = extDay(), E = S.ext; if (!x) { S.ext = null; $('#sheet').hidden = true; return; } $('#sheet').hidden = false;
+  $('#sheet').innerHTML = `<div><h2>${md(x.date)} 比班表多 ${x.extra} 分鐘</h2><p>${x.shift ? '班表 ' + esc(x.shift.start) + '–' + esc(x.shift.end) : '當天沒有排班'}，打卡 ${esc(x.in)}–${esc(x.out)}</p><b>這段時間有在工作嗎？</b>${E.work ? `<label>工作了幾分鐘<input id="e_n" type="text" inputmode="numeric" maxlength="4" value="${esc(E.n)}"></label><label>做了什麼（必填）<input id="e_w" type="text" maxlength="100" value="${esc(E.w)}" placeholder="例如：客人還在挑選、整理庫存"></label><p class="sub">主管確認後，會照分鐘算進工時。</p><div class="g2"><button class="ghost" data-a="extb">上一步</button><button class="save" data-a="exto">送出</button></div>` : `<p class="sub">開店準備、招呼客人、收拾、交接都算工作。請照實回答。</p><div class="g2"><button class="ghost" data-a="extn">沒有工作<br><small>只是比較早到或晚打卡</small></button><button class="save" data-a="exty">有在工作</button></div><button class="ghost" data-a="px">等一下再回答</button>`}</div>`; }
+function drawDec(){ const o = decDay(), D = S.dec, ex = o.k === '班外'; if (!o.x) { S.dec = null; $('#sheet').hidden = true; return; } $('#sheet').hidden = false;
+  $('#sheet').innerHTML = `<div><h2>${md(o.d)} ${esc(o.t.name)}</h2>${ex ? `<p>${o.x.shift ? '班表 ' + esc(o.x.shift.start) + '–' + esc(o.x.shift.end) : '沒有排班'}，打卡 ${esc(o.x.in)}–${esc(o.x.out)}<br><b>比班表多 ${o.x.extra} 分鐘</b><br>${o.x.say ? (o.x.say.work ? '員工說工作了 ' + o.x.say.n + ' 分鐘：' + esc(o.x.say.why) : '員工說沒有工作') : '員工還沒說明'}</p><label>計入幾分鐘<input id="d_n" type="text" inputmode="numeric" maxlength="4" value="${esc(D.n)}"></label><p class="sub">有在工作就要照分鐘算。要改員工說的分鐘數，請先跟他確認。</p>` : '<p>記成當天沒有上班。如果是請假，請員工補送請假單；如果其實有來，請員工改用「申請 › 修正打卡」補打卡。</p>'}<label>原因${ex ? '（和員工說的不同時必填）' : '（必填）'}<input id="d_w" type="text" maxlength="100" value="${esc(D.w)}" placeholder="${ex ? '例如：下班後逛街，沒有工作' : '例如：無故沒來、已電話確認'}"></label><div class="g2"><button class="ghost" data-a="px">取消</button><button class="save" data-a="decok">確定</button></div></div>`; }
 
 function render(){
   const ae = document.activeElement, id = ae && ae.id, sel = id && (ae.type === 'text' || ae.type === 'textarea') ? ae.selectionStart : null;
   $('#hr').innerHTML = /[?&]from=ledger/.test(location.search) ? '<a class="bk" href="index.html" data-a="bk">‹ 回遺室帳本</a>' : S.B ? '<button data-a="out">登出</button>' : '';
   $('#who').textContent = S.B ? S.B.store + '・' + S.B.me.name + (S.conn ? '・更新中…' : '') : '';
-  $('#navw').hidden = !S.B; if (S.pick) drawPick(); else $('#sheet').hidden = true; if (FRAMED) parent.postMessage({ attN: S.B && S.B.pending ? S.B.pending.length + schN() : 0 }, location.origin);
+  $('#navw').hidden = !S.B; if (S.pick) drawPick(); else if (S.dec) drawDec(); else if (S.ext) drawExt(); else $('#sheet').hidden = true; if (FRAMED) parent.postMessage({ attN: S.B && S.B.pending ? pendN() + schN() + extN() : 0 }, location.origin);
   if (!S.B) { $('#app').innerHTML = S.url && S.user && S.pin && S.conn ? `<div class="card"><h2>${esc(S.user)}，正在連線…</h2><p class="sub">${S.wait || '第一次會久一點，不用重新登入。'}</p></div>` : S.net ? `<div class="card"><h2>還沒連上</h2><p>${S.net}</p><button class="save" data-a="retry">再試一次</button><button class="ghost" data-a="relogin">改用其他帳號登入</button></div>` : login(); }
   else { const T = tabs(); if (!T.some((t) => t[0] === S.tab)) S.tab = boss() ? 'pend' : 'clock';
-    $('#nav').innerHTML = T.map(([k,l]) => `<button class="${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''} data-a="tab" data-v="${k}">${l}${k === 'pend' && S.B.pending.length ? '<b>' + S.B.pending.length + '</b>' : k === 'sch' && schN() ? '<b>' + schN() + '</b>' : ''}</button>`).join('');
+    $('#nav').innerHTML = T.map(([k,l]) => `<button class="${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''} data-a="tab" data-v="${k}">${l}${k === 'pend' && pendN() ? '<b>' + pendN() + '</b>' : k === 'log' && extN() ? '<b>' + extN() + '</b>' : k === 'sch' && schN() ? '<b>' + schN() + '</b>' : ''}</button>`).join('');
     $('#app').innerHTML = (S.net ? `<div class="note w"><b>還沒更新到最新資料</b><span>${S.net}</span><button data-a="retry">再試一次</button></div>` : '') + { clock: vClock, fix: vFix, pend: vPend, log: vLog, set: vSet, sch: vSch, mine: vMine }[S.tab]() + (/[?&]from=ledger/.test(location.search) ? '<button class="ghost" data-a="out">登出出勤帳號</button>' : ''); }
   if (id && document.getElementById(id)) { const e = document.getElementById(id); e.focus(); if (sel !== null) try { e.setSelectionRange(sel, sel); } catch(x){} }
 }
@@ -203,6 +266,7 @@ function schCheck(X) {
       if (e.title !== 'PT' && !c && inJob(e, d)) err.push(md(d) + ' ' + e.name + ' 還沒填上班或休假');
       if (c === '國' && !X.hols[d]) err.push(md(d) + ' 不是國定假日，' + e.name + ' 不能填國定假日放假');
       if (wk(c) && X.busy[d + '|' + e.id]) warn.push(md(d) + ' ' + e.name + ' 說這天不能上班');
+      const lv = X.leave && X.leave[d + '|' + e.id]; if (wk(c) && lv === 'ok') err.push(md(d) + ' ' + e.name + ' 已核准請假，要找人代班'); else if (wk(c) && lv) warn.push(md(d) + ' ' + e.name + (lv === 'part' ? ' 有請幾小時的假' : ' 正在申請請假'));
       if (LB[c] && X.hols[d]) warn.push(md(d) + ' ' + e.name + ' 的' + LB[c] + '遇到' + X.hols[d] + '，要另外補休 1 天');
     });
   });
@@ -245,13 +309,13 @@ const src = (w) => w.latest && w.latest.status !== '已核准' ? w.latest.cells 
 // 還沒送出的修改存在這支手機；這一週有新版本時就不用舊草稿
 function draft(){ const w = week(); try { const d = JSON.parse(LS.get(dkey(w)) || 'null'); if (d && d.seen === (w.latest ? w.latest.id : '')) return d; } catch(e){} return { seen: w.latest ? w.latest.id : '', cells: JSON.parse(JSON.stringify(src(w))), note: w.latest && w.latest.status === '已退回' ? w.latest.note : '', agree: false }; }
 function saveDraft(d){ LS.set(dkey(week()), JSON.stringify(d)); } function delDraft(){ const w = week(); LS.del(dkey(w)); saveDraft({ seen: w.latest ? w.latest.id : '', cells: JSON.parse(JSON.stringify(ref(w))), note: '', agree: false }); }
-const check = (cells) => schCheck({ week: week().week, cells, eff: S.C.eff, fin: S.C.fin, emps: S.C.emps, defs: S.C.defs, need: S.C.need, hols: S.C.hols, busy: S.C.busy, add: addDay });
+const check = (cells) => schCheck({ week: week().week, cells, eff: S.C.eff, fin: S.C.fin, emps: S.C.emps, defs: S.C.defs, need: S.C.need, hols: S.C.hols, busy: S.C.busy, leave: S.C.leave || {}, add: addDay });
 function diffs(a, b){ const o = []; days(week().week).forEach((d) => S.C.emps.forEach((e) => { const x = (a[d] || {})[e.id] || '', y = (b[d] || {})[e.id] || ''; if (x !== y) o.push({ d, id: e.id, t: md(d) + ' ' + e.name + '：' + (NAME[y] || '沒有班') + ' → ' + (NAME[x] || '沒有班') }); })); return o; }
 function state(w){ const l = w.latest; if (l && l.status === '待核准') return [w.final ? '換班待核准' : '待核准', 'w']; if (l && l.status === '已退回') return [w.final ? '換班被退回' : '已退回', 'r']; return w.final ? ['最終班表', 'g'] : ['還沒送出', '']; }
 function weekBar(f){ return `<div class="wks">${S.C.weeks.map((w) => `<button class="wk ${w === week() ? 'on' : ''}" aria-pressed="${w === week()}" data-a="wk" data-v="${w.week}">${sd(w.week)}–${sd(addDay(w.week,6))}<small>${f(w)}</small></button>`).join('')}</div>`; }
 function grid(w, cells, o){ const E = S.C.emps; return `<div class="grid" style="--n:${E.length}"><span></span>${E.map((e) => `<span class="h">${esc(e.name)}</span>`).join('')}${days(w.week).map((d) => { const wd = new Date(d + 'T12:00:00Z').getUTCDay(), hol = S.C.hols[d];
     return `<span class="d ${wd % 6 ? '' : 'we'}">${sd(d)} ${WD[wd]}${hol ? '<small>' + esc(hol) + '</small>' : ''}</span>` + E.map((e) => { const c = (cells[d] || {})[e.id] || '', x = defOf(e, c), tag = o.edit && !(w.final && d < S.C.today) ? 'button' : 'span';
-      return `<${tag} class="c k${esc(c)} ${o.ch && o.ch.some((z) => z.d === d && z.id === e.id) ? 'ch' : ''}" ${tag === 'button' ? `data-a="cell" data-v="${d}|${esc(e.id)}" aria-label="${md(d)} ${esc(e.name)} ${NAME[c] || '沒有班'}，修改"` : ''}>${c ? SHORT[c] : S.C.busy[d + '|' + e.id] ? '' : '–'}${x ? `<small>${h1(x.s)}–${h1(x.e)}</small>` : ''}${S.C.busy[d + '|' + e.id] ? '<small style="color:#A33B1C">不能上</small>' : ''}</${tag}>`; }).join(''); }).join('')}</div>`; }
+      return `<${tag} class="c k${esc(c)} ${o.ch && o.ch.some((z) => z.d === d && z.id === e.id) ? 'ch' : ''}" ${tag === 'button' ? `data-a="cell" data-v="${d}|${esc(e.id)}" aria-label="${md(d)} ${esc(e.name)} ${NAME[c] || '沒有班'}，修改"` : ''}>${c ? SHORT[c] : S.C.busy[d + '|' + e.id] ? '' : '–'}${x ? `<small>${h1(x.s)}–${h1(x.e)}</small>` : ''}${S.C.busy[d + '|' + e.id] ? '<small style="color:#A33B1C">不能上</small>' : ''}${x && (S.C.leave || {})[d + '|' + e.id] === 'ok' ? '<small style="color:#A33B1C"><b>已請假</b></small>' : ''}</${tag}>`; }).join(''); }).join('')}</div>`; }
 function rest(){ return `<div class="key">${[...new Set(S.C.defs.map((x) => (x.code === '早' ? '早班' : '晚班' + (x.pt ? '（PT）' : '')) + ' 中間休息 ' + h1(x.b1) + '–' + h1(x.b2)))].map((t) => '<span>' + esc(t) + '</span>').join('')}</div>`; }
 function checkCard(k, ok){ return (k.err.length ? `<div class="note r"><b>有 ${k.err.length} 項要先改，才能送出</b><ul class="ul">${k.err.map((t) => '<li>' + esc(t) + '</li>').join('')}</ul></div>` : `<div class="note g"><b>檢查通過${ok || ''}</b><span>人數、休息、例假和連續上班天數都符合</span></div>`) + (k.warn.length ? `<div class="note w"><b>要留意，但可以送出</b><ul class="ul">${k.warn.map((t) => '<li>' + esc(t) + '</li>').join('')}</ul></div>` : ''); }
 function sumCard(k){ return `<div class="card"><h2>這週每個人</h2><table><tr><th>姓名</th><th>天數</th><th>時數</th><th>晚班</th><th>週末</th><th>國定假日</th></tr>${k.sum.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.days}</td><td>${x.h}</td><td>${x.late}</td><td>${x.end}</td><td>${x.hol}</td></tr>`).join('')}</table><p class="sub">國定假日上班要加給一天工資。</p></div>`; }
@@ -267,6 +331,8 @@ function vSch(){ if (!S.C) return wait1(); const w = week(), l = w.latest, [st, 
     ${pend && l.note ? `<p><b>店長說明：</b>${esc(l.note)}</p>` : ''}
     ${grid(w, cells, { edit: ed, ch: df })}${rest()}${ed ? '<p class="sub">點格子就能改。改過的會有橘色框。</p>' : df.length ? '<p class="sub">橘色框是和' + (pend && w.final ? '目前最終班表' : '基準表') + '不同的地方。</p>' : ''}</div>`;
   if (l && l.status === '已退回') h = h.replace('</div><div class="card">', `</div><div class="note r"><b>${esc(l.by)}${l.proxy ? '（代理）' : ''} 退回了${w.final ? '換班' : '這份班表'}</b><span>${esc(l.reply)}</span>${w.final && !S.edit ? '<span>原本的最終班表照舊有效。</span>' : ''}</div><div class="card">`);
+  const gp = w.final && !pend && !ed ? days(w.week).filter((d) => d >= S.C.today).flatMap((d) => S.C.emps.filter((e) => defOf(e, (cells[d] || {})[e.id]) && (S.C.leave || {})[d + '|' + e.id] === 'ok').map((e) => md(d) + ' ' + e.name + '（' + SHORT[cells[d][e.id]] + '班）')) : [];
+  if (gp.length) h += `<div class="note r"><b>已請假，還沒找人代班</b><span>${gp.map(esc).join('、')}</span>${bs ? '' : '<span>請按下面的「要換班」：請假的人改成「請假」，再讓代班的人上那一班。</span>'}</div>`;
   if (df.length) h += `<div class="card"><h2>改了 ${df.length} 格</h2><ul class="ul">${df.map((x) => '<li>' + esc(x.t) + '</li>').join('')}</ul></div>`;
   h += checkCard(k, pend && bs ? '，可以核准' : ''); h += sumCard(k);
   if (ed) h += `<div class="card">${df.length ? `<label>改了什麼、為什麼（必填）<textarea id="s_note" data-s="note" maxlength="180" placeholder="例如：PT 1 考試，和 PT 2 對調">${esc(D.note)}</textarea></label>` : '<p class="sub">目前和' + (w.final ? '最終班表' : '基準表') + '一樣。</p>'}${w.final ? `<label class="ck"><input id="s_ag" type="checkbox" data-s="agree" ${D.agree ? 'checked' : ''}>換班的人都同意了</label>` : ''}
@@ -277,35 +343,35 @@ function vSch(){ if (!S.C) return wait1(); const w = week(), l = w.latest, [st, 
   else if (bs) h += `<div class="card"><p class="sub">${l ? '等店長修改後重送。' : '店長還沒送出，上面先顯示基準表。'}</p><button class="ghost" data-a="edit">我來排這一週</button></div>`;
   return h; }
 function drawPick(){ const [d, id] = S.pick, e = S.C.emps.find((x) => x.id === id), c = (draft().cells[d] || {})[id] || '', pt = e.title === 'PT', L = [['早'],['晚']].concat(pt ? [] : [['休'],['例'],['補']], pt ? [] : S.C.hols[d] ? [['國']] : [], [['假'],['']]);
-  $('#sheet').hidden = false; $('#sheet').innerHTML = `<div><h2>${md(d)} ${esc(e.name)}</h2>${S.C.busy[d + '|' + id] ? '<p style="color:#A33B1C">' + esc(e.name) + ' 說這天不能上班</p>' : ''}<div class="g2">${L.map(([k]) => { const x = defOf(e, k); return `<button class="chip ${c === k ? 'on' : ''}" aria-pressed="${c === k}" data-a="pc" data-v="${k}">${k ? NAME[k] : '沒有班'}${x ? `<br><small>${x.s}–${x.e}</small>` : ''}</button>`; }).join('')}</div><button class="ghost" data-a="px">取消</button></div>`; }
+  $('#sheet').hidden = false; $('#sheet').innerHTML = `<div><h2>${md(d)} ${esc(e.name)}</h2>${S.C.busy[d + '|' + id] ? '<p style="color:#A33B1C">' + esc(e.name) + ' 說這天不能上班</p>' : ''}${(S.C.leave || {})[d + '|' + id] === 'ok' ? '<p style="color:#A33B1C">' + esc(e.name) + ' 這天已核准請假</p>' : ''}<div class="g2">${L.map(([k]) => { const x = defOf(e, k); return `<button class="chip ${c === k ? 'on' : ''}" aria-pressed="${c === k}" data-a="pc" data-v="${k}">${k ? NAME[k] : '沒有班'}${x ? `<br><small>${x.s}–${x.e}</small>` : ''}</button>`; }).join('')}</div><button class="ghost" data-a="px">取消</button></div>`; }
 function vMine(){ if (!S.C) return wait1(); const w = week(), me = S.B.me, d0 = S.C.today;
   return oldNote() + weekBar((x) => x.state) + `<div class="card list"><h2>我的班</h2>${w.state === '暫定' ? '<div class="note w"><b>這是暫定班表</b><span>主管還沒核准，可能會改。</span></div>' : w.state !== '最終' ? '<p class="sub">這一週的班表還沒核准，核准後會顯示在這裡，也會寄信給你。</p>' : ''}
-    ${days(w.week).map((d) => { const c = (w.cells[d] || {})[me.id] || '', x = defOf(me, c), k = d + '|' + me.id; return `<div class="kv" style="align-items:center"><span><b>${md(d)}</b>${S.C.hols[d] ? '<br><small style="color:#A33B1C">' + esc(S.C.hols[d]) + '</small>' : ''}</span><span>${x ? `<b>${x.s}–${x.e}</b><br><small class="sub">休息 ${x.b1}–${x.b2}</small>` : w.state === '還沒排好' ? (d > d0 ? `<button class="chip ${isBusy(d, me.id) ? 'on' : ''}" aria-pressed="${isBusy(d, me.id)}" data-a="busy" data-v="${d}">${isBusy(d, me.id) ? '✓ 不能上班' : '這天不能上班'}</button>` : '') : NAME[c] || '沒有班'}</span></div>`; }).join('')}</div>
+    ${days(w.week).map((d) => { const c = (w.cells[d] || {})[me.id] || '', x = defOf(me, c), k = d + '|' + me.id; return `<div class="kv" style="align-items:center"><span><b>${md(d)}</b>${S.C.hols[d] ? '<br><small style="color:#A33B1C">' + esc(S.C.hols[d]) + '</small>' : ''}</span><span>${x ? `<b>${x.s}–${x.e}</b><br><small class="sub">休息 ${x.b1}–${x.b2}</small>${(S.C.leave || {})[k] === 'ok' ? '<br><small style="color:#A33B1C">已請假</small>' : ''}` : w.state === '還沒排好' ? (d > d0 ? `<button class="chip ${isBusy(d, me.id) ? 'on' : ''}" aria-pressed="${isBusy(d, me.id)}" data-a="busy" data-v="${d}">${isBusy(d, me.id) ? '✓ 不能上班' : '這天不能上班'}</button>` : '') : NAME[c] || '沒有班'}</span></div>`; }).join('')}</div>
   ${w.state === '還沒排好' ? `<p class="sub" role="status" id="bst">${S.bErr ? '' : Object.keys(bq()).length ? '儲存中…可以繼續點其他天' : S.bOk ? '✓ 已儲存，店長看得到' : '不能上班的日子請先點起來，店長排班時會看到。'}</p>${S.bErr ? `<div class="note r"><b>${esc(S.bErr)}</b><button data-a="bre">再試一次</button></div>` : ''}<p class="sub">這不等於請假核准。</p>` : `<div class="card"><h2>大家的班</h2>${grid(w, w.cells, {})}<p class="sub">要換班請找店長，核准後才算數。</p></div>`}`; }
 
 async function loadDay(){ const d = S.day; try { const r = await api({ action: 'day', date: d }); if (S.day === d) { S.D = r; render(); } } catch(e){ msg(e.message); } }
 const H = {
-  tab(v){ S.tab = v; if (v === 'sch' || v === 'mine') loadSch(); if (v === 'log') { S.D = null; S.day = S.day || S.B.today; loadDay(); } else if (v === 'pend') api({ action: 'boot' }).then(render).catch(() => {}); render(); scrollTo(0,0); },
+  tab(v){ S.tab = v; if (v === 'sch' || v === 'mine') loadSch(); S.mym = false; if (v === 'log') { S.D = null; S.day = S.day || S.B.today; if (S.seg) loadMonth(); else loadDay(); } else if (v === 'pend') api({ action: 'boot' }).then(render).catch(() => {}); render(); scrollTo(0,0); },
   clock(v){ const out = v !== 'in'; if (v === 'outOnly' && !confirm('今天沒有上班卡。確定要打下班卡嗎？\n打完後請再申請補上班卡。')) return; if (v === 'out' && !confirm('確定要打下班卡嗎？')) return;
     run('clock', async () => { const loc = await locate(); let r; try { r = await api({ action: 'clock', kind: out ? 'out' : 'in', loc }); } catch(e){ if (!e.net) throw e;
         // 連線中斷時不知道有沒有記到：讀一次紀錄確認
         try { await bootRetry(); } catch(x){ throw new Error('連線中斷，不確定有沒有打到卡。請等網路恢復後再看一次；急的話先用紙本簽到，之後再申請修正。'); }
         const t = S.B.day[out ? 'out' : 'in'].time; if (!t) throw new Error('剛才沒有打到卡，請再按一次'); r = { time: t, kind: out ? '下班' : '上班', loc: '' }; }
-      msg(r.time + ' ' + r.kind + '打卡完成' + (r.loc === '離專櫃較遠' ? '。定位顯示離專櫃較遠，百貨室內常會不準，不影響你的打卡和工時' : '')); }); },
-  goFix(v){ const [d,k] = v.split('|'); S.f = { date: d, kind: k, time: '', w: '忘記打卡', more: '' }; S.tab = 'fix'; render(); scrollTo(0,0); },
+      msg(r.time + ' ' + r.kind + '打卡完成' + (r.loc === '離專櫃較遠' ? '。定位顯示離專櫃較遠，百貨室內常會不準，不影響你的打卡和工時' : '')); if (out && asks().some((x) => x.date === S.B.today)) H.ext(S.B.today); }); },
+  goFix(v){ const [d,k] = v.split('|'); S.f = { date: d, kind: k, time: '', w: '忘記打卡', more: '' }; S.tab = 'fix'; S.fx = ''; render(); scrollTo(0,0); },
   fk(v){ S.f.kind = v; render(); }, fw(v){ S.f.w = v; render(); },
   send(){ const f = S.f; if (!f.kind) return msg('請選上班或下班'); if (!f.time) return msg('請填正確時間'); if (!f.w) return msg('請選原因'); if (f.w === '其他' && !f.more.trim()) return msg('選了其他，請寫原因');
     run('send', async () => { const r = await api({ action: 'request', date: f.date, kind: f.kind, time: f.time, why: (f.w === '其他' ? '' : f.w) + (f.w !== '其他' && f.more.trim() ? '：' : '') + f.more.trim() }); S.f = null; msg(r.mailed ? '已送出，也寄信通知主管了' : '已送出，請記得告訴主管（這次沒有寄出通知信）'); }); },
   decide(id, ok){ const reply = (S.back[id] || '').trim(); if (!ok && !reply) { msg('不核准要寫原因'); const e = document.getElementById('b_' + id); if (e) e.focus(); return; }
     run('decide', async () => { const r = await api({ action: 'decide', id, ok, reply }); delete S.back[id]; msg(r.status + (r.mailed ? '，已寄信通知' : '，員工打開出勤頁就會看到')); }); },
   yes(id){ H.decide(id, true); }, no(id){ H.decide(id, false); },
-  read(id){ const m = acked(); m[id] = 1; LS.set(ackk(), JSON.stringify(m)); render(); sendAck().then(() => { if (S.B && (S.B.reqs || []).some((r) => !r.read && acked()[r.id])) setTimeout(sendAck, 3000); }); },
+  read(id){ const m = acked(); m[id] = 1; LS.set(ackk(), JSON.stringify(m)); render(); sendAck().then(() => { if (S.B && (S.B.reqs || []).concat(S.B.leaves || []).some((r) => !r.read && acked()[r.id])) setTimeout(sendAck, 3000); }); },
   day(v){ S.day = addDay(S.day, +v); S.D = null; render(); loadDay(); },
   place(){ if (!confirm('你現在在專櫃裡嗎？\n這個位置會用來檢查員工打卡的距離。')) return; run('place', async () => { const loc = await locate(); if (!loc) throw new Error('抓不到位置，請確認手機有允許定位'); await api({ action: 'setPlace', loc }); msg('已設定（定位誤差約 ' + Math.round(loc.acc) + ' 公尺）'); }); },
   async copy(){ try { await navigator.clipboard.writeText($('#link').textContent); msg('已複製'); } catch(e){ msg('請長按網址複製'); } },
   retry(){ start(); }, relogin(){ S.net = ''; S.pin = ''; render(); },
   wk(v){ S.wk = v; S.edit = false; render(); }, sre(){ S.sErr = ''; loadSch(); render(); },
-  cell(v){ S.pick = v.split('|'); render(); const b = $('#sheet button'); if (b) b.focus(); }, px(){ S.pick = null; render(); },
+  cell(v){ S.pick = v.split('|'); render(); const b = $('#sheet button'); if (b) b.focus(); }, px(){ S.pick = S.dec = S.ext = null; render(); },
   pc(v){ const [d,id] = S.pick, D = draft(); D.cells[d] = D.cells[d] || {}; if (v) D.cells[d][id] = v; else delete D.cells[d][id]; saveDraft(D); S.pick = null; render(); },
   edit(){ S.edit = true; render(); scrollTo(0,0); },
   sreset(){ if (!confirm('要把這一週改回' + (week().final ? '最終班表' : '基準表') + '嗎？你改的內容會清掉。')) return; delDraft(); render(); },
@@ -317,13 +383,29 @@ const H = {
   syes(){ H.srev(true); }, sno(){ H.srev(false); },
   busy(d){ const m = bq(), on = !isBusy(d, S.B.me.id); if (on === !!S.C.busy[d + '|' + S.B.me.id] && !bs1) delete m[d]; else m[d] = on; LS.set(bqk(), JSON.stringify(m)); S.bErr = ''; S.bOk = false; btry = 0; clearTimeout(bt); bt = setTimeout(sendBusy, 1000); render(); },
   bre(){ sendBusy(); render(); },
+  seg(v){ S.seg = v; if (v) loadMonth(); else loadDay(); render(); }, mym(){ S.mym = !S.mym; if (S.mym) loadMonth(); render(); scrollTo(0,0); }, mre(){ loadMonth(); render(); }, op(v){ S.op = S.op === v ? '' : v; render(); },
+  mon(v){ S.mon = addMon(mon0(), +v); S.op = ''; loadMonth(); render(); },
+  dec(v){ S.dec = { v, n: '', w: '' }; const o = decDay(); S.dec.n = String(o.x.dec ? o.x.dec.n : o.x.say ? o.x.say.n : o.x.extra); S.dec.w = o.x.dec ? o.x.dec.note : ''; render(); },
+  decok(){ const o = decDay(), D = S.dec, ex = o.k === '班外', w = D.w.trim(), n = Number(D.n); if (ex && (!/^\d+$/.test(D.n.trim()) || n > o.x.extra)) return msg('請填 0 到 ' + o.x.extra + ' 分鐘'); if (!w && (!ex || n !== (o.x.say ? o.x.say.n : o.x.extra))) return msg('請寫原因');
+    const key = o.d + '|' + o.id; S.dq[key] = 1; S.dec = null; render();
+    api({ action: 'hours', date: o.d, emp: o.id, kind: o.k, extra: o.x.extra, n, note: w }).then(() => { delete S.dq[key]; if (o.x.issue === 'extra' && S.B.extN) S.B.extN--; render(); }, (e) => { delete S.dq[key]; msg(md(o.d) + ' 沒有存到：' + e.message); loadMonth(); render(); }); },
+  ext(d){ S.ext = { date: d, work: false, n: '', w: '' }; const x = extDay(); if (x) { S.ext.n = String(x.say && x.say.work ? x.say.n : x.extra); S.ext.w = x.say ? x.say.why : ''; } render(); },
+  exty(){ S.ext.work = true; render(); const e = $('#e_w'); if (e) e.focus(); }, extb(){ S.ext.work = false; render(); }, extn(){ sendExt(extDay(), false, 0, ''); },
+  exto(){ const x = extDay(), n = Number(S.ext.n), w = S.ext.w.trim(); if (!/^\d+$/.test(S.ext.n.trim()) || n < 1 || n > x.extra) return msg('請填 1 到 ' + x.extra + ' 分鐘'); if (!w) return msg('請寫做了什麼'); sendExt(x, true, n, w); },
+  fx(v){ S.fx = v; render(); scrollTo(0,0); }, lt(v){ S.lf.type = v; render(); }, lp(v){ S.lf.part = !!v; render(); },
+  lsend(){ const f = S.lf; if (!f.type) return msg('請選假別'); if (!f.from || (!f.part && !f.to)) return msg('請選日期'); if (!f.part && f.to < f.from) return msg('結束日要在開始日之後'); if (f.part && (!f.s || !f.e || f.s >= f.e)) return msg('請填正確的時間'); if (f.type === '其他' && !f.why.trim()) return msg('選了其他，請寫說明');
+    run('leave', async () => { const r = await api({ action: 'leave', type: f.type, from: f.from, to: f.part ? f.from : f.to, span: f.part ? f.s + '-' + f.e : '', why: f.why.trim() }); S.lf = null; msg('請假已送出' + (r.mailed ? '，也寄信通知主管了' : '，請記得告訴主管')); }); },
+  ldo(id, act, reply){ run('ldo', async () => { const r = await api({ action: 'leaveDo', id, act, reply }); delete S.back[id]; S.M = {}; loadSch(); msg('請假' + r.status + (r.gap && r.gap.length ? '。' + r.gap.map((g) => sd(g.date)).join('、') + ' 要找人代班，請到「排班」換班' : r.mailed ? '，已寄信通知' : '')); }); },
+  lyes(id){ H.ldo(id, 'ok', (S.back[id] || '').trim()); }, lno(id){ const t = (S.back[id] || '').trim(); if (!t) { msg('不核准要寫原因'); const e = document.getElementById('b_' + id); if (e) e.focus(); return; } H.ldo(id, 'no', t); },
+  lback(id){ if (confirm('要收回這筆請假嗎？')) H.ldo(id, 'cancel', ''); }, lx(id){ const t = prompt('為什麼要取消？會通知員工。'); if (t && t.trim()) H.ldo(id, 'cancel', t.trim()); },
+  settle(){ const m = mon0(); if (!confirm('確定要結算 ' + +m.slice(5) + ' 月工時嗎？')) return; run('settle', async () => { await api({ action: 'settle', month: m }); msg('已結算，存進試算表「月工時」'); }); },
   bk(){ if (FRAMED) parent.postMessage('att-close', location.origin); else location.href = 'index.html'; },
   relink(){ S.err = ''; S.url = ''; LS.del('att_url'); render(); },
-  out(){ if (!confirm('要登出嗎？下次要重新輸入 PIN。')) return; ['att_user','att_pin','att_for','att_boot','att_sch'].forEach(LS.del); S.user = S.pin = ''; S.B = S.D = S.f = S.C = null; S.edit = S.cOld = S.bOk = false; S.bErr = S.sErr = ''; Object.keys(localStorage).filter((k) => k.startsWith('att_dr_')).forEach(LS.del); S.tab = ''; S.back = {}; render(); }
+  out(){ if (!confirm('要登出嗎？下次要重新輸入 PIN。')) return; ['att_user','att_pin','att_for','att_boot','att_sch'].forEach(LS.del); S.user = S.pin = ''; S.B = S.D = S.f = S.C = null; S.edit = S.cOld = S.bOk = false; S.bErr = S.sErr = ''; Object.keys(localStorage).filter((k) => k.startsWith('att_dr_')).forEach(LS.del); S.tab = ''; S.back = {}; S.M = {}; S.dq = {}; S.eq = {}; S.dec = S.ext = null; S.seg = S.mon = S.op = S.fx = ''; S.lf = null; S.mym = false; render(); }
 };
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el && H[el.dataset.a]) { e.preventDefault(); H[el.dataset.a](el.dataset.v); } });
-document.addEventListener('input', (e) => { const d = e.target.dataset; if (d.f) S.f[d.f] = e.target.value; if (d.b) S.back[d.b] = e.target.value; if (d.s) { const D = draft(); D[d.s] = d.s === 'agree' ? e.target.checked : e.target.value; saveDraft(D); } });
-document.addEventListener('click', (e) => { if (e.target.id === 'sheet') H.px(); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.pick) H.px(); });
+document.addEventListener('input', (e) => { const d = e.target.dataset; if (d.f) S.f[d.f] = e.target.value; if (d.l && S.lf) { S.lf[d.l] = e.target.value; if (d.l === 'from' && !S.lf.part && S.lf.to < S.lf.from) { S.lf.to = S.lf.from; const t = $('#l_to'); if (t) t.value = S.lf.to; } } if (d.b) S.back[d.b] = e.target.value; if (S.ext && e.target.id === 'e_n') S.ext.n = e.target.value; if (S.ext && e.target.id === 'e_w') S.ext.w = e.target.value; if (S.dec && e.target.id === 'd_n') S.dec.n = e.target.value; if (S.dec && e.target.id === 'd_w') S.dec.w = e.target.value; if (d.s) { const D = draft(); D[d.s] = d.s === 'agree' ? e.target.checked : e.target.value; saveDraft(D); } });
+document.addEventListener('click', (e) => { if (e.target.id === 'sheet') H.px(); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.pick || S.dec || S.ext)) H.px(); });
 document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id !== 'login') return;
   if ($('#l_url')) { const u = apiFrom($('#l_url').value); if (!u) return msg('連結不完整，請整段複製主管給你的網址'); S.url = u; }
   const u = $('#l_user').value.trim(), p = $('#l_pin').value.trim(); if (!u || !p) return msg('請填姓名和 PIN');
