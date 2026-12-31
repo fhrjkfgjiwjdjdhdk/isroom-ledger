@@ -536,8 +536,8 @@ const FORMS = {
       <div class="grid g2">${T.map((x, i) => chip(f.store === x.key, 'reconT', i, x.group ? `<span style="display:block;line-height:1.3">${esc(x.group)}<small style="display:block;font-size:12px;opacity:.85;font-weight:400">${esc(x.label.slice(x.group.length))}</small></span>` : esc(x.label), 'sq')).join('')}</div>
       <div><p class="lab">銷售月份（收入算在這個月，不是收款日）</p><div class="grid g3">${months.map((m) => chip(f.salesMonth === m, 'set', 'recon.salesMonth|' + m, m.replace('-', ' / '), 'sq')).join('')}</div></div>`;
     if (f.mode === '收款') {
-      const loans = (S.B.loans || []).filter((l) => l.owed > 0), L0 = loans[0];
-      const offBox = L0 ? `<div class="promo"><div><div class="t">扣抵借款</div><b>${esc(L0.name.replace('借款・', ''))} 還欠 ${money(L0.owed)}</b><div class="lab" style="margin:0">對方從這次貨款直接扣掉、拿去還借款的金額。實收填真的匯進來的錢；整筆都扣掉的話，實收填 0。</div></div>${field('recon.offset', '這次扣抵', inp('recon.offset', 'number', f.offset, '', '0'))}</div>` : '';
+      const loans = (S.B.partnerLoans || []).filter((l) => l.owed > 0), L0 = loans[0];
+      const offBox = L0 ? `<div class="promo"><div><div class="t">扣抵借款</div><b>店裡還欠 ${esc(L0.name.replace('借款・', ''))} ${money(L0.owed)}</b><div class="lab" style="margin:0">對方從這次貨款直接扣掉、拿去還借款的金額。實收填真的匯進來的錢；整筆都扣掉的話，實收填 0。</div></div>${field('recon.offset', '這次扣抵', inp('recon.offset', 'number', f.offset, '', '0'))}</div>` : '';
       return head + `${field('recon.amount', tg.members.length > 1 ? '實收金額（合併匯款的總額）' : '實收金額', inp('recon.amount', 'number', f.amount, 'big', '0'))}${offBox}
         <div><p class="lab">收進哪個帳戶</p><div class="chips">${recvAccs().map((a) => chip(f.account === a.name, 'set', 'recon.account|' + a.name, esc(a.name), 'sq')).join('')}</div></div>
         <div class="sum"><span class="lab" style="margin:0">收款會沖銷「寄售應收未收」，不會重複算成收入。</span></div>${dateNote(f, 'recon')}`;
@@ -873,7 +873,7 @@ const bigBtn = (d) => d === 'in'
   ? `<button type="button" class="bigb in" data-a="pg" data-v="in"><i>＋</i><span><b>收到錢</b><small>賣東西、課程、品牌合作、撥款、匯款</small></span></button>`
   : `<button type="button" class="bigb out" data-a="pg" data-v="out"><i>－</i><span><b>付錢出去</b><small>帳單、進貨、運費、繳稅、付品牌</small></span></button>`;
 
-const APP_VER = '2026-12-31d（Essen、Esme 也能從帳本進出勤、出勤和帳本切換不用重新連線、登入失敗會說明原因、專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
+const APP_VER = '2026-12-31e（ASA 扣抵借款修復、專櫃獎金按月留底、Essen、Esme 也能從帳本進出勤、出勤和帳本切換不用重新連線、登入失敗會說明原因、專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
 // 12/29：Essen 首頁只看還款狀態（Esme 自己按），不放按鈕
 function loanStatus(){
   const L = S.B.loans || []; if (!L.length) return '';
@@ -1595,7 +1595,7 @@ function payload(){
   if (a === 'consign') { const f = F.consign; return { action: 'consign', date: f.date, note: f.note, brand: f.brand, price: f.price, account: f.account }; }
   if (a === 'send') { const f = F.send; return { action: 'send', date: f.date, note: f.note, store: f.store, lines: Object.keys(f.q).map((id) => ({ id, qty: f.q[id] })) }; }
   if (a === 'recon') { const f = F.recon; const tg = reconTargets().find((x) => x.key === f.store) || { members: [] };
-    return f.mode === '收款' ? { action: 'reconPay', date: f.date, note: f.note, store: f.store, salesMonth: f.salesMonth, amount: f.amount, account: f.account, offset: f.offset || 0, loan: ((S.B.loans || []).find((l) => l.owed > 0) || {}).name }
+    return f.mode === '收款' ? { action: 'reconPay', date: f.date, note: f.note, store: f.store, salesMonth: f.salesMonth, amount: f.amount, account: f.account, offset: f.offset || 0, loan: ((S.B.partnerLoans || []).find((l) => l.owed > 0) || {}).name }
       : { action: 'recon', date: f.date, note: f.note, store: f.store, salesMonth: f.salesMonth, invoice: f.invoice, coupons: f.coupons || 0, lines: Object.keys(f.q).map((k) => { const [i, id] = k.split(':'); return { id, qty: f.q[k], store: tg.members.length > 1 ? '' : (tg.members[+i] || {}).name }; }) }; }
   if (a === 'split') { const f = F.split; return { action: 'split', date: f.date, note: f.note, series: f.series, opens: Object.keys(f.open).map((id) => ({ id, bad: f.open[id].bad, good: f.open[id].good, show: f.show[id] || 0 })), made: Object.keys(f.made).map((id) => ({ id, qty: f.made[id] })) }; }
   if (a === 'gift') { const f = F.gift; return { action: 'gift', date: f.date, note: f.note, party: f.party, lines: Object.keys(f.q).map((id) => ({ id, qty: f.q[id] })) }; }
@@ -1817,7 +1817,7 @@ function counterCard(s){
     <div class="kv s"><span>團績獎金池</span><span>$${fmt(c.teamPool)}</span></div>
     <div class="otab" style="grid-template-columns:1.3fr 1fr .8fr .8fr .9fr;font-size:13px"><b>人員</b><b style="text-align:right">個人業績</b><b style="text-align:right">個績</b><b style="text-align:right">團績</b><b style="text-align:right">合計</b>
       ${c.rows.map((r) => `<span>${esc(r.name)}<small style="color:var(--sub)">${r.hours ? '・週 ' + r.hours + 'h' : ''}</small></span><span style="text-align:right">$${fmt(r.sales)}</span><span style="text-align:right">$${fmt(r.indiv)}</span><span style="text-align:right">$${fmt(r.team)}</span><b style="text-align:right">$${fmt(r.bonus)}</b>`).join('')}</div>
-    <small style="color:var(--sub);line-height:1.6">新制：專櫃月營業額未滿 20 萬，個績 0.5%、團績 0；20–30 萬，個績 1%、團績 0.5%；超過 30 萬的部分，個績 2%、團績 1%。個績照每個人自己賣的金額比例分，團績照每週工時分。比例和人員在試算表「設定」的「專櫃人員」「專櫃個績級距」「專櫃團績級距」改。</small></div>`;
+    <small style="color:var(--sub);line-height:1.6">新制：專櫃月營業額未滿 20 萬，個績 0.5%、團績 0；20–30 萬，個績 1%、團績 0.5%；超過 30 萬的部分，個績 2%、團績 1%。個績照每個人自己賣的金額比例分，團績照每週工時分。${c.kept ? '這個月用的是當時留底的人員和工時，要更正請改試算表「專櫃獎金紀錄」。' : '比例和人員在試算表「設定」的「專櫃人員」「專櫃個績級距」「專櫃團績級距」改。'}</small></div>`;
 }
 function histCard(){
   const h = S.hist, p = prod(h.id), full = p.cat === '正裝';
@@ -1856,7 +1856,7 @@ function renderReport(){
   const bp = Math.max(0, Math.min(100, s.batch.saved / s.batch.target * 100));
   const promos = s.promos.length ? s.promos.map((p) => `<div class="card" style="gap:4px"><div style="display:flex;justify-content:space-between"><b>活動：${esc(p.name)}</b></div>${p.sold ? `<div class="kv"><span>活動期間賣出正裝</span><span>${p.sold} 瓶</span></div>` : ''}${Object.keys(p.gifts).map((k) => `<div class="kv ind"><span>贈出 ${esc(k)}</span><span>${p.gifts[k]}</span></div>`).join('')}<div class="kv tot"><span>贈品價值（以售價計，參考）</span><span>${money(p.value)}${p.unpriced ? ' ＋未定價品項' : ''}</span></div></div>`).join('') : '';
   const pend = [];
-  (s.loans || []).filter((l) => l.owed > 0).forEach((l) => pend.push(`<div class="kv"><span>${esc(l.name.replace('借款・', ''))} 借款還欠<small style="display:block;color:var(--sub)">借 ${money(l.borrowed)}・已還 ${money(l.repaid)}</small></span><span>${money(l.owed)}</span></div>`));
+  (s.partnerLoans || []).filter((l) => l.owed > 0).forEach((l) => pend.push(`<div class="kv"><span>店裡還欠 ${esc(l.name.replace('借款・', ''))}<small style="display:block;color:var(--sub)">借 ${money(l.borrowed)}・已還 ${money(l.repaid)}</small></span><span>${money(l.owed)}</span></div>`));
   if (s.pending.receivable > 0) pend.push(kv('寄售應收未收', s.pending.receivable));
   (s.pending.recvList || []).forEach((x) => pend.push(`<div class="kv s"><span>　${esc(x.store)} ${Number(x.month.slice(5))} 月・${x.overdue ? '<b class="out-c">已過預計日 ' + x.due.slice(5).replace('-', '/') + '</b>' : '預計 ' + x.due.slice(5).replace('-', '/') + ' 前後到帳'}</span><span>${money(x.amount)}</span></div>`));
   if (s.batchSpent > 0) pend.push(kv('生產批次採購（第二批、七宗罪，先算庫存，不算本月費用）', s.batchSpent));
