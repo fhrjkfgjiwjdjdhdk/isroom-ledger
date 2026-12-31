@@ -114,7 +114,7 @@ async function start(){
   const c = cached(); S.net = ''; S.wait = ''; if (c && !S.B) { S.B = c; S.skew = 28800; } S.stale = !!S.B; S.conn = true; render();
   try { await bootRetry(); saveLogin(); }
   catch(e){ if (e.net) S.net = '連不上系統，請確認網路後再試。'; else { S.err = viaLedger ? '帳本和出勤的姓名或 PIN 不一樣，請輸入出勤的 PIN' : e.message; S.pin = ''; S.B = null; S.stale = false; LS.del('att_boot'); } }
-  S.conn = false; render(); if (S.B && !S.net) { loadSch(); if (Object.keys(bq()).length) sendBusy(); } }
+  S.conn = false; render(); if (S.B && !S.net) { loadSch(); sendAck(); if (Object.keys(bq()).length) sendBusy(); } }
 function clockNow(){ const t = ((Math.floor(Date.now()/1000) + S.skew) % 86400 + 86400) % 86400; return String(Math.floor(t/3600)).padStart(2,'0') + ':' + String(Math.floor(t%3600/60)).padStart(2,'0'); }
 function locate(){ return new Promise((ok) => { if (!navigator.geolocation) return ok(null); let done = false; const end = (v) => { if (!done) { done = true; ok(v); } }; setTimeout(() => end(null), 10000);
   navigator.geolocation.getCurrentPosition((p) => end({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }), () => end(null), { enableHighAccuracy: true, timeout: 9000, maximumAge: 30000 }); }); }
@@ -130,12 +130,17 @@ function login(){ const need = !S.url; return `<form class="card" id="login"><h2
   <button class="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '連線中…' : '登入'}</button>
   <div role="alert">${S.err ? `<div class="note r"><b>沒有登入</b><span>${esc(S.err)}</span></div>` : ''}</div>
   <p class="sub">登入一次就會記在這支手機，請只用自己的手機登入。</p></form>${need ? '' : '<button class="ghost" data-a="relink">連線網址不對，重新填</button>'}`; }
-function notices(){ return (S.B.reqs || []).filter((r) => r.status !== '待處理' && !r.read).map((r) => `<div class="note ${r.status === '已核准' ? 'g' : 'r'}"><b>${esc(r.by)} ${r.status === '已核准' ? '核准了' : '沒有核准'}你的修正申請</b><span>${md(r.date)} ${esc(r.kind)} → ${esc(r.time)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</span><button data-a="read" data-v="${esc(r.id)}">知道了</button></div>`).join(''); }
+// 「知道了」：通知馬上收起來，背景再存；不鎖住打卡等其他按鈕。沒存到的下次打開再補存
+const ackk = () => 'att_ack_' + S.B.me.id; function acked(){ try { return JSON.parse(LS.get(ackk()) || '{}') || {}; } catch(e){ return {}; } }
+let as1 = false;
+async function sendAck(){ if (as1 || !S.B) return; const w = (S.B.reqs || []).filter((r) => r.status !== '待處理' && !r.read && acked()[r.id]); if (!w.length) return; as1 = true;
+  try { for (const r of w) { await api({ action: 'read', id: r.id }); if (!S.B) break; const m = acked(); delete m[r.id]; LS.set(ackk(), JSON.stringify(m)); (S.B.reqs || []).forEach((x) => { if (x.id === r.id) x.read = true; }); } if (S.B) LS.set('att_boot', JSON.stringify({ u: S.user, b: S.B })); } catch(e){} as1 = false; }
+function notices(){ return (S.B.reqs || []).filter((r) => r.status !== '待處理' && !r.read && !acked()[r.id]).map((r) => `<div class="note ${r.status === '已核准' ? 'g' : 'r'}"><b>${esc(r.by)} ${r.status === '已核准' ? '核准了' : '沒有核准'}你的修正申請</b><span>${md(r.date)} ${esc(r.kind)} → ${esc(r.time)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</span><button data-a="read" data-v="${esc(r.id)}">知道了</button></div>`).join(''); }
 const shiftTxt = (s) => s ? esc(s.start) + '–' + esc(s.end) + (s.note ? '（' + esc(s.note) + '）' : '') : '';
 function vClock(){
   const B = S.B, d = B.day, i = d.in.time, o = d.out.time;
   const miss = S.stale ? [] : B.recent.filter((x) => !x.wait && (!x.in.time || !x.out.time));
-  const big = o ? '' : i ? `<button class="big out" data-a="clock" data-v="out" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : '下班打卡'}</button>` : `<button class="big" data-a="clock" data-v="in" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : '上班打卡'}</button>`;
+  const big = o ? '' : i ? `<button class="big out" data-a="clock" data-v="out" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : S.busy ? '請等一下…' : '下班打卡'}</button>` : `<button class="big" data-a="clock" data-v="in" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : S.busy ? '請等一下…' : '上班打卡'}</button>`;
   return notices() + miss.map((x) => `<div class="note w"><b>${md(x.date)} 沒有${!x.in.time && !x.out.time ? '打卡' : !x.in.time ? '上班卡' : '下班卡'}</b><button data-a="goFix" data-v="${x.date}|${!x.in.time ? 'in' : 'out'}">申請補打卡</button></div>`).join('') +
   `<div class="card"><p class="sub">${md(B.today)}・${d.shift ? '今天的班 ' + shiftTxt(d.shift) : d.unk ? '班別更新中…' : '班表上今天沒有你的班'}</p><div class="now" id="now">${clockNow()}</div>
     ${i || o ? `<div class="g2"><div><p class="sub">上班</p><b>${esc(i || '沒有打卡')}</b></div><div><p class="sub">下班</p><b>${esc(o || '還沒打卡')}</b></div></div>` : ''}${big}
@@ -294,7 +299,7 @@ const H = {
   decide(id, ok){ const reply = (S.back[id] || '').trim(); if (!ok && !reply) { msg('不核准要寫原因'); const e = document.getElementById('b_' + id); if (e) e.focus(); return; }
     run('decide', async () => { const r = await api({ action: 'decide', id, ok, reply }); delete S.back[id]; msg(r.status + (r.mailed ? '，已寄信通知' : '，員工打開出勤頁就會看到')); }); },
   yes(id){ H.decide(id, true); }, no(id){ H.decide(id, false); },
-  read(id){ run('read', () => api({ action: 'read', id })); },
+  read(id){ const m = acked(); m[id] = 1; LS.set(ackk(), JSON.stringify(m)); render(); sendAck().then(() => { if (S.B && (S.B.reqs || []).some((r) => !r.read && acked()[r.id])) setTimeout(sendAck, 3000); }); },
   day(v){ S.day = addDay(S.day, +v); S.D = null; render(); loadDay(); },
   place(){ if (!confirm('你現在在專櫃裡嗎？\n這個位置會用來檢查員工打卡的距離。')) return; run('place', async () => { const loc = await locate(); if (!loc) throw new Error('抓不到位置，請確認手機有允許定位'); await api({ action: 'setPlace', loc }); msg('已設定（定位誤差約 ' + Math.round(loc.acc) + ' 公尺）'); }); },
   async copy(){ try { await navigator.clipboard.writeText($('#link').textContent); msg('已複製'); } catch(e){ msg('請長按網址複製'); } },
