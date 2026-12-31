@@ -873,7 +873,7 @@ const bigBtn = (d) => d === 'in'
   ? `<button type="button" class="bigb in" data-a="pg" data-v="in"><i>＋</i><span><b>收到錢</b><small>賣東西、課程、品牌合作、撥款、匯款</small></span></button>`
   : `<button type="button" class="bigb out" data-a="pg" data-v="out"><i>－</i><span><b>付錢出去</b><small>帳單、進貨、運費、繳稅、付品牌</small></span></button>`;
 
-const APP_VER = '2026-12-29b（Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
+const APP_VER = '2026-12-31a（專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
 // 12/29：Essen 首頁只看還款狀態（Esme 自己按），不放按鈕
 function loanStatus(){
   const L = S.B.loans || []; if (!L.length) return '';
@@ -1964,7 +1964,7 @@ function render(){
   const app = $('#app');
   const ae = document.activeElement; const fid = ae && ae.id && ae.type !== 'date' ? ae.id : ''; const sel = fid && ae.selectionStart !== undefined ? [ae.selectionStart, ae.selectionEnd] : null;
   $('#who').textContent = S.B ? '記帳人：' + S.user + (S.stale ? '　・更新中…' : '') : '';
-  if (S.B && role() === 'counter') { $('#nav').style.gridTemplateColumns = '1fr 1fr 1fr'; $('#nav').innerHTML = [['add', '今日銷售'], ['disp', '展示品'], ['count', '盤點']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join(''); app.innerHTML = S.tab === 'set' ? renderSet() : S.tab === 'count' ? counterCount() : S.tab === 'disp' ? counterDisp() : counterHome(); return; }
+  if (S.B && role() === 'counter') { $('#nav').style.gridTemplateColumns = '1fr 1fr 1fr 1fr'; $('#nav').innerHTML = [['add', '今日銷售'], ['disp', '展示品'], ['count', '盤點']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('') + '<button data-a="att"><i></i>出勤</button>'; app.innerHTML = S.tab === 'set' ? renderSet() : S.tab === 'count' ? counterCount() : S.tab === 'disp' ? counterDisp() : counterHome(); return; }
   const tabs = [['add', '記一筆'], ['list', '明細'], ['stock', '庫存'], ['report', '月報']];
   $('#nav').style.gridTemplateColumns = 'repeat(' + tabs.length + ',1fr)';
   $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('');
@@ -2011,6 +2011,7 @@ function setPath(path, val){
 }
 const bump = (obj, id, d) => { obj[id] = Math.max(0, (obj[id] || 0) + d); if (!obj[id]) delete obj[id]; };
 const H = {
+  att(){ location.href = 'attendance.html?from=ledger'; },   // 12/31：專櫃帳號的「出勤」入口，打卡是另一個頁面、另一份試算表
   tab(v){ unzoom(); if (v !== 'list') S.focus = null; if (!S.editing) { S.mark = null; S.keepY = null; } S.tab = v; if (v === 'list') S.items = null; if (v === 'report') S.summary = null; render(); if (role() === 'counter') window.scrollTo(0, 0); },
   act(v){ if (S.editing && v !== S.action) { S.editing = null; initForms(); toast('已取消修改'); } if (S.ctx) { S.ctx = ''; S.anchor = ''; S.action = ''; initForms(); } S.action = S.action === v ? '' : v; if (MGROUP[v] && !S.F.monthly) initMonthly(); render(); },
   pg(v){ if (S.ctx) { S.editing = null; S.ctx = ''; } if (v === 'prod' || v === 'order') { S.P = null; S.oOpen = null; S.recNew = null; S.bomEdit = null; S.tEdit = null; S.ord = null; S.pay = null; } S.page = v; S.action = ''; S.anchor = ''; S.cls = null; render(); window.scrollTo(0, 0); },
