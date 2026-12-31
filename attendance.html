@@ -10,18 +10,19 @@
 <meta name="apple-mobile-web-app-title" content="專櫃出勤">
 <title>專櫃出勤</title>
 <style>
-:root{--deep:#172E4D;--blue:#23507D;--teal:#2F7E95;--ink:#13233A;--sub:#4E5F72;--line:#CFDAE3;--paper:#EAF0F4;--card:#fff;--pale:#DCE7F0;--in:#1D6B57;--out:#9A4A1C;--warnbg:#FBF1DC;--warn:#6E4700}
+:root{--sb:env(safe-area-inset-bottom);--st:env(safe-area-inset-top);--deep:#172E4D;--blue:#23507D;--teal:#2F7E95;--ink:#13233A;--sub:#4E5F72;--line:#CFDAE3;--paper:#EAF0F4;--card:#fff;--pale:#DCE7F0;--in:#1D6B57;--out:#9A4A1C;--warnbg:#FBF1DC;--warn:#6E4700}
+html.fr{--sb:0px;--st:0px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 'Noto Sans TC',-apple-system,'PingFang TC','Microsoft JhengHei',sans-serif;touch-action:manipulation;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer}
-header{position:sticky;top:0;z-index:5;background:var(--deep);color:#fff;border-bottom:4px solid var(--teal);padding-top:env(safe-area-inset-top)}
+header{position:sticky;top:0;z-index:5;background:var(--deep);color:#fff;border-bottom:4px solid var(--teal);padding-top:var(--st)}
 .hd{max-width:560px;margin:0 auto;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 h1{margin:0;font-size:19px;letter-spacing:.12em}.hd small{color:#C9D8E6;font-size:13px}
 .hd button,.hd a{background:none;border:1px solid #4A6688;color:#fff;border-radius:10px;min-height:40px;padding:0 12px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
 /* 回帳本：白底實心、字加粗，和深色標題列對比 */
 .hd a.bk{background:#fff;color:var(--deep);border:0;border-radius:12px;min-height:48px;padding:0 16px;font-size:16px;font-weight:700}
-main{max-width:560px;margin:0 auto;padding:14px 16px calc(100px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
-nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:14px 16px calc(100px + var(--sb));display:flex;flex-direction:column;gap:14px}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding-bottom:var(--sb)}
 nav div{max-width:560px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 nav button{border:0;border-top:3px solid transparent;background:none;min-height:60px;color:var(--sub);font-size:15px}
 nav button.on{color:var(--deep);font-weight:700;border-top-color:var(--teal)}
@@ -44,7 +45,7 @@ input,select{width:100%;min-width:0;min-height:48px;border:1px solid var(--line)
 .note{border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left}
 .note.g{background:#E4F2EA;color:#1F5A3A}.note.r{background:#FBE3E3;color:#7A1C1C}.note.w{background:var(--warnbg);color:var(--warn)}
 .note button{align-self:flex-start;min-height:44px;border:1px solid currentColor;border-radius:10px;background:none;padding:0 14px;font-weight:700}
-#msg{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:var(--ink);color:#fff;border-radius:12px;padding:14px 16px;z-index:9;visibility:hidden;text-align:center}#msg.on{visibility:visible}
+#msg{position:fixed;left:16px;right:16px;bottom:calc(76px + var(--sb));max-width:528px;margin:0 auto;background:var(--ink);color:#fff;border-radius:12px;padding:14px 16px;z-index:9;visibility:hidden;text-align:center}#msg.on{visibility:visible}
 :focus-visible{outline:3px solid #6FA8D8;outline-offset:2px}
 </style>
 </head>
@@ -64,25 +65,40 @@ const S = { url: apiFrom(location.hash) || LS.get('att_url'), user: LS.get('att_
 // 從帳本點進來：直接用帳本登入的姓名和 PIN（兩邊設成一樣就不用再輸入）
 const FROM = /[?&]from=ledger/.test(location.search);
 let viaLedger = false;
-if (FROM && !S.pin && LS.get('isl_user') && LS.get('isl_pin')) { S.user = LS.get('isl_user'); S.pin = LS.get('isl_pin'); viaLedger = true; }
+// 帳本換人登入時，出勤也跟著換，不會用到上一個人的打卡帳號
+{ const u = LS.get('isl_user'), p = LS.get('isl_pin'), who = LS.get('att_for') || S.user; if (FROM && u && p && (!S.pin || who !== u)) { S.user = u; S.pin = p; viaLedger = true; } }
+const FRAMED = window.parent !== window; if (FRAMED) document.documentElement.classList.add('fr');
+function saveLogin(){ LS.set('att_url', S.url); LS.set('att_user', S.user); LS.set('att_pin', S.pin); LS.set('att_for', FROM ? LS.get('isl_user') : ''); viaLedger = false; }
 const WD = ['日','一','二','三','四','五','六'];
 const md = (d) => +d.slice(5,7) + '/' + +d.slice(8,10) + '（' + WD[new Date(d + 'T12:00:00Z').getUTCDay()] + '）';
 const addDay = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0,10); };
 let mt; function msg(t){ const m = $('#msg'); m.textContent = t; m.classList.add('on'); clearTimeout(mt); mt = setTimeout(() => m.classList.remove('on'), Math.max(3500, t.length * 160)); }
 
+let seq = 0, seen = 0;
 async function api(b){
-  let r, d;
+  let r, d; const no = ++seq;
   try { r = await fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, b, { user: S.user, pin: S.pin })) }); d = await r.json(); }
   catch(e){ const x = new Error('連不上系統'); x.net = true; throw x; }
+  if (d.error === 'Unknown action') throw new Error('這是「遺室帳本」的網址。請按「連線網址不對，重新填」，貼上專櫃出勤的員工連結');
   if (d.error) throw new Error(d.error);
-  if (d.boot) setB(d.boot);
+  S.err = ''; if (d.boot && no > seen) { seen = no; setB(d.boot); }   // 較早送出、較晚回來的舊資料不蓋掉新的
   return d.result || {};
 }
-function setB(b){ S.B = b; const [h,m,s] = b.now.split(':').map(Number); S.skew = (h*3600 + m*60 + s) - Math.floor(Date.now()/1000); }
+function setB(b){ S.B = b; S.stale = false; S.net = ''; LS.set('att_boot', JSON.stringify({ u: S.user, b })); const [h,m,s] = b.now.split(':').map(Number); S.skew = (h*3600 + m*60 + s) - Math.floor(Date.now()/1000); }
+// 上次的畫面先顯示，再到背景更新；換日時今天的打卡狀態清空
+function cached(){ try { const c = JSON.parse(LS.get('att_boot') || 'null'); if (!c || c.u !== S.user) return null; const b = c.b, t = new Date(Date.now() + 288e5).toISOString().slice(0,10);
+  if (b.today !== t) { b.today = t; b.next = null; if (b.day) b.day = { date: t, in: { time: '' }, out: { time: '' }, shift: null, unk: true }; } return b; } catch(e){ return null; } }
+// 讀資料時連線中斷：自動再試兩次
+async function bootRetry(){ for (let i = 0; ; i++) { try { return await api({ action: 'boot' }); } catch(e){ if (!e.net || i >= 2) throw e; S.wait = '連線比較慢，正在重試…'; if (!S.B) render(); await new Promise((r) => setTimeout(r, 800 * (i + 1))); } } }
+async function start(){
+  const c = cached(); S.net = ''; S.wait = ''; if (c && !S.B) { S.B = c; S.skew = 28800; } S.stale = !!S.B; S.conn = true; render();
+  try { await bootRetry(); saveLogin(); }
+  catch(e){ if (e.net) S.net = '連不上系統，請確認網路後再試。'; else { S.err = viaLedger ? '帳本和出勤的姓名或 PIN 不一樣，請輸入出勤的 PIN' : e.message; S.pin = ''; S.B = null; S.stale = false; LS.del('att_boot'); } }
+  S.conn = false; render(); }
 function clockNow(){ const t = ((Math.floor(Date.now()/1000) + S.skew) % 86400 + 86400) % 86400; return String(Math.floor(t/3600)).padStart(2,'0') + ':' + String(Math.floor(t%3600/60)).padStart(2,'0'); }
 function locate(){ return new Promise((ok) => { if (!navigator.geolocation) return ok(null); let done = false; const end = (v) => { if (!done) { done = true; ok(v); } }; setTimeout(() => end(null), 10000);
   navigator.geolocation.getCurrentPosition((p) => end({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }), () => end(null), { enableHighAccuracy: true, timeout: 9000, maximumAge: 30000 }); }); }
-async function run(name, fn){ if (S.busy) return; S.busy = name; render(); try { await fn(); } catch(e){ msg(e.message); } S.busy = ''; render(); }
+async function run(name, fn){ if (S.busy) return; S.busy = name; render(); try { await fn(); } catch(e){ if (S.B) msg(e.message); else S.err = e.message; } S.busy = ''; render(); }
 
 /* ───── 畫面 ───── */
 const boss = () => S.B.me.title === '管理', lead = () => boss() || S.B.me.title === '店長';
@@ -92,15 +108,16 @@ function login(){ const need = !S.url; return `<form class="card" id="login"><h2
   <label>姓名<input id="l_user" type="text" autocomplete="username" value="${esc(S.user)}"></label>
   <label>PIN<input id="l_pin" type="password" inputmode="numeric" autocomplete="current-password" value="${viaLedger ? esc(S.pin) : ''}"></label>
   <button class="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '連線中…' : '登入'}</button>
+  <div role="alert">${S.err ? `<div class="note r"><b>沒有登入</b><span>${esc(S.err)}</span></div>` : ''}</div>
   <p class="sub">登入一次就會記在這支手機，請只用自己的手機登入。</p></form>${need ? '' : '<button class="ghost" data-a="relink">連線網址不對，重新填</button>'}`; }
 function notices(){ return (S.B.reqs || []).filter((r) => r.status !== '待處理' && !r.read).map((r) => `<div class="note ${r.status === '已核准' ? 'g' : 'r'}"><b>${esc(r.by)} ${r.status === '已核准' ? '核准了' : '沒有核准'}你的修正申請</b><span>${md(r.date)} ${esc(r.kind)} → ${esc(r.time)}${r.reply ? '<br>說明：' + esc(r.reply) : ''}</span><button data-a="read" data-v="${esc(r.id)}">知道了</button></div>`).join(''); }
 const shiftTxt = (s) => s ? esc(s.start) + '–' + esc(s.end) + (s.note ? '（' + esc(s.note) + '）' : '') : '';
 function vClock(){
   const B = S.B, d = B.day, i = d.in.time, o = d.out.time;
-  const miss = B.recent.filter((x) => !x.wait && (!x.in.time || !x.out.time));
+  const miss = S.stale ? [] : B.recent.filter((x) => !x.wait && (!x.in.time || !x.out.time));
   const big = o ? '' : i ? `<button class="big out" data-a="clock" data-v="out" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : '下班打卡'}</button>` : `<button class="big" data-a="clock" data-v="in" ${S.busy ? 'disabled' : ''}>${S.busy === 'clock' ? '打卡中…' : '上班打卡'}</button>`;
   return notices() + miss.map((x) => `<div class="note w"><b>${md(x.date)} 沒有${!x.in.time && !x.out.time ? '打卡' : !x.in.time ? '上班卡' : '下班卡'}</b><button data-a="goFix" data-v="${x.date}|${!x.in.time ? 'in' : 'out'}">申請補打卡</button></div>`).join('') +
-  `<div class="card"><p class="sub">${md(B.today)}・${d.shift ? '今天的班 ' + shiftTxt(d.shift) : '班表上今天沒有你的班'}</p><div class="now" id="now">${clockNow()}</div>
+  `<div class="card"><p class="sub">${md(B.today)}・${d.shift ? '今天的班 ' + shiftTxt(d.shift) : d.unk ? '班別更新中…' : '班表上今天沒有你的班'}</p><div class="now" id="now">${clockNow()}</div>
     ${i || o ? `<div class="g2"><div><p class="sub">上班</p><b>${esc(i || '沒有打卡')}</b></div><div><p class="sub">下班</p><b>${esc(o || '還沒打卡')}</b></div></div>` : ''}${big}
     ${!i && !o ? `<button class="ghost" data-a="clock" data-v="outOnly" ${S.busy ? 'disabled' : ''}>上班時忘了打卡，現在要打下班卡</button>` : ''}
     ${o ? '<p class="sub">今天的下班卡打好了。時間不對，請用「修正申請」。</p>' : '<p class="sub">按下打卡時才會讀取位置，只記錄離專櫃多遠，不會存你的座標。定位不準不影響打卡和工時。</p>'}</div>
@@ -131,20 +148,23 @@ function vSet(){ const link = location.origin + location.pathname + '#' + S.url.
 
 function render(){
   const ae = document.activeElement, id = ae && ae.id, sel = id && ae.type === 'text' ? ae.selectionStart : null;
-  $('#hr').innerHTML = /[?&]from=ledger/.test(location.search) ? '<a class="bk" href="index.html">‹ 回遺室帳本</a>' : S.B ? '<button data-a="out">登出</button>' : '';
-  $('#who').textContent = S.B ? S.B.store + '・' + S.B.me.name : '';
+  $('#hr').innerHTML = /[?&]from=ledger/.test(location.search) ? '<a class="bk" href="index.html" data-a="bk">‹ 回遺室帳本</a>' : S.B ? '<button data-a="out">登出</button>' : '';
+  $('#who').textContent = S.B ? S.B.store + '・' + S.B.me.name + (S.conn ? '・更新中…' : '') : '';
   $('#navw').hidden = !S.B;
-  if (!S.B) { $('#app').innerHTML = S.url && S.user && S.pin && S.busy === 'boot' ? '<div class="card"><p>連線中…</p></div>' : login(); }
+  if (!S.B) { $('#app').innerHTML = S.url && S.user && S.pin && S.conn ? `<div class="card"><h2>${esc(S.user)}，正在連線…</h2><p class="sub">${S.wait || '第一次會久一點，不用重新登入。'}</p></div>` : S.net ? `<div class="card"><h2>還沒連上</h2><p>${S.net}</p><button class="save" data-a="retry">再試一次</button><button class="ghost" data-a="relogin">改用其他帳號登入</button></div>` : login(); }
   else { const T = tabs(); if (!T.some((t) => t[0] === S.tab)) S.tab = boss() ? 'pend' : 'clock';
     $('#nav').innerHTML = T.map(([k,l]) => `<button class="${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''} data-a="tab" data-v="${k}">${l}${k === 'pend' && S.B.pending.length ? '<b>' + S.B.pending.length + '</b>' : ''}</button>`).join('');
-    $('#app').innerHTML = { clock: vClock, fix: vFix, pend: vPend, log: vLog, set: vSet }[S.tab]() + (/[?&]from=ledger/.test(location.search) ? '<button class="ghost" data-a="out">登出出勤帳號</button>' : ''); }
+    $('#app').innerHTML = (S.net ? `<div class="note w"><b>還沒更新到最新資料</b><span>${S.net}</span><button data-a="retry">再試一次</button></div>` : '') + { clock: vClock, fix: vFix, pend: vPend, log: vLog, set: vSet }[S.tab]() + (/[?&]from=ledger/.test(location.search) ? '<button class="ghost" data-a="out">登出出勤帳號</button>' : ''); }
   if (id && document.getElementById(id)) { const e = document.getElementById(id); e.focus(); if (sel !== null) try { e.setSelectionRange(sel, sel); } catch(x){} }
 }
 async function loadDay(){ const d = S.day; try { const r = await api({ action: 'day', date: d }); if (S.day === d) { S.D = r; render(); } } catch(e){ msg(e.message); } }
 const H = {
   tab(v){ S.tab = v; if (v === 'log') { S.D = null; S.day = S.day || S.B.today; loadDay(); } else if (v === 'pend') api({ action: 'boot' }).then(render).catch(() => {}); render(); scrollTo(0,0); },
   clock(v){ const out = v !== 'in'; if (v === 'outOnly' && !confirm('今天沒有上班卡。確定要打下班卡嗎？\n打完後請再申請補上班卡。')) return; if (v === 'out' && !confirm('確定要打下班卡嗎？')) return;
-    run('clock', async () => { const loc = await locate(); let r; try { r = await api({ action: 'clock', kind: out ? 'out' : 'in', loc }); } catch(e){ if (e.net) throw new Error('不確定有沒有打到卡：連線中斷。請重新整理看紀錄；還是連不上，先用紙本簽到，之後再申請修正。'); throw e; }
+    run('clock', async () => { const loc = await locate(); let r; try { r = await api({ action: 'clock', kind: out ? 'out' : 'in', loc }); } catch(e){ if (!e.net) throw e;
+        // 連線中斷時不知道有沒有記到：讀一次紀錄確認
+        try { await bootRetry(); } catch(x){ throw new Error('連線中斷，不確定有沒有打到卡。請等網路恢復後再看一次；急的話先用紙本簽到，之後再申請修正。'); }
+        const t = S.B.day[out ? 'out' : 'in'].time; if (!t) throw new Error('剛才沒有打到卡，請再按一次'); r = { time: t, kind: out ? '下班' : '上班', loc: '' }; }
       msg(r.time + ' ' + r.kind + '打卡完成' + (r.loc === '離專櫃較遠' ? '。定位顯示離專櫃較遠，百貨室內常會不準，不影響你的打卡和工時' : '')); }); },
   goFix(v){ const [d,k] = v.split('|'); S.f = { date: d, kind: k, time: '', w: '忘記打卡', more: '' }; S.tab = 'fix'; render(); scrollTo(0,0); },
   fk(v){ S.f.kind = v; render(); }, fw(v){ S.f.w = v; render(); },
@@ -157,18 +177,25 @@ const H = {
   day(v){ S.day = addDay(S.day, +v); S.D = null; render(); loadDay(); },
   place(){ if (!confirm('你現在在專櫃裡嗎？\n這個位置會用來檢查員工打卡的距離。')) return; run('place', async () => { const loc = await locate(); if (!loc) throw new Error('抓不到位置，請確認手機有允許定位'); await api({ action: 'setPlace', loc }); msg('已設定（定位誤差約 ' + Math.round(loc.acc) + ' 公尺）'); }); },
   async copy(){ try { await navigator.clipboard.writeText($('#link').textContent); msg('已複製'); } catch(e){ msg('請長按網址複製'); } },
-  relink(){ S.url = ''; LS.del('att_url'); render(); },
-  out(){ if (!confirm('要登出嗎？下次要重新輸入 PIN。')) return; ['att_user','att_pin'].forEach(LS.del); S.user = S.pin = ''; S.B = S.D = S.f = null; S.tab = ''; S.back = {}; render(); }
+  retry(){ start(); }, relogin(){ S.net = ''; S.pin = ''; render(); },
+  bk(){ if (FRAMED) parent.postMessage('att-close', location.origin); else location.href = 'index.html'; },
+  relink(){ S.err = ''; S.url = ''; LS.del('att_url'); render(); },
+  out(){ if (!confirm('要登出嗎？下次要重新輸入 PIN。')) return; ['att_user','att_pin','att_for','att_boot'].forEach(LS.del); S.user = S.pin = ''; S.B = S.D = S.f = null; S.tab = ''; S.back = {}; render(); }
 };
-document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el && H[el.dataset.a]) { e.preventDefault(); if (el.tagName === 'A') { location.href = el.href; return; } H[el.dataset.a](el.dataset.v); } });
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el && H[el.dataset.a]) { e.preventDefault(); H[el.dataset.a](el.dataset.v); } });
 document.addEventListener('input', (e) => { const d = e.target.dataset; if (d.f) S.f[d.f] = e.target.value; if (d.b) S.back[d.b] = e.target.value; });
 document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id !== 'login') return;
   if ($('#l_url')) { const u = apiFrom($('#l_url').value); if (!u) return msg('連結不完整，請整段複製主管給你的網址'); S.url = u; }
   const u = $('#l_user').value.trim(), p = $('#l_pin').value.trim(); if (!u || !p) return msg('請填姓名和 PIN');
-  S.user = u; S.pin = p; run('login', async () => { try { await api({ action: 'boot' }); } catch(x){ S.pin = ''; throw x; } LS.set('att_url', S.url); LS.set('att_user', S.user); LS.set('att_pin', S.pin); S.tab = ''; }); });
+  S.user = u; S.pin = p; run('login', async () => { try { await api({ action: 'boot' }); } catch(x){ S.pin = ''; throw x; } saveLogin(); S.tab = ''; }); });
+window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'att-open' && S.B && !S.busy && !S.conn) start(); });
+// iPhone 被放大後回不來：離開輸入框、點標題時歸位（跟帳本同一個做法）
+function unzoom(force){ const v = window.visualViewport; if (!force && (!v || v.scale <= 1.01)) return; const m = $('meta[name=viewport]'), c = 'width=device-width,initial-scale=1,viewport-fit=cover'; m.setAttribute('content', c + ',maximum-scale=1'); setTimeout(() => { m.setAttribute('content', c); scrollTo(0, scrollY); }, 350); }
+document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') unzoom(); }, 150));
+document.addEventListener('click', (e) => { if (e.target.closest('header')) unzoom(true); });
 setInterval(() => { const n = $('#now'); if (n) n.textContent = clockNow(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.B && !S.busy) api({ action: 'boot' }).then(() => { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') render(); }).catch(() => {}); });
-if (S.url && S.user && S.pin) run('boot', async () => { try { await api({ action: 'boot' }); if (viaLedger) { LS.set('att_url', S.url); LS.set('att_user', S.user); LS.set('att_pin', S.pin); } } catch(e){ if (e.net) throw e; S.pin = ''; throw viaLedger ? new Error('帳本和出勤的姓名或 PIN 不一樣，請輸入出勤的 PIN') : e; } }); else render();
+if (S.url && S.user && S.pin) start(); else render();
 </script>
 </body>
 </html>
