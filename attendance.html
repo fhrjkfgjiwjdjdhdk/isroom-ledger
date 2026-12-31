@@ -254,7 +254,9 @@ function schCheck(X) {
   const def = (e, c) => { const x = X.defs.find((y) => y.code === c && y.pt === (e.title === 'PT')); return x ? { s: mn(x.s), b1: mn(x.b1), b2: mn(x.b2), e: mn(x.e) } : null; };
   const wk = (c) => c === '早' || c === '晚', len = (x) => x.e - x.s - (x.b2 - x.b1);
   const inJob = (e, d) => (!e.from || e.from <= d) && (!e.to || d <= e.to);
+  const over = (d) => !!X.end && d > X.end;   // 排班結束日以後不檢查人數，也不能排班
   W.forEach((d) => {
+    if (over(d)) { X.emps.forEach((e) => { if (wk(cell(d, e.id))) err.push(md(d) + ' 已經過了排班結束日，' + e.name + ' 不能排班'); }); return; }
     const on = X.emps.filter((e) => wk(cell(d, e.id))).map((e) => ({ e: e, x: def(e, cell(d, e.id)) })).filter((o) => o.x);
     const low = [], none = []; const put = (L, t) => { const z = L[L.length - 1]; if (z && z[1] === t) z[1] = t + 15; else L.push([t, t + 15]); };
     X.need.forEach((n) => { for (let t = mn(n.s); t < mn(n.e); t += 15) { if (on.filter((o) => o.x.s <= t && t < o.x.e).length < n.n) put(low, t); else if (!on.some((o) => o.x.s <= t && t < o.x.e && !(o.x.b1 <= t && t < o.x.b2))) put(none, t); } });
@@ -271,7 +273,7 @@ function schCheck(X) {
     });
   });
   X.emps.forEach((e) => {
-    let h = 0, days = 0, late = 0, end = 0, hol = 0, paid = 0; const cs = W.map((d) => cell(d, e.id)), ft = e.title !== 'PT', full = W.every((d) => inJob(e, d));
+    let h = 0, days = 0, late = 0, end = 0, hol = 0, paid = 0; const cs = W.map((d) => cell(d, e.id)), ft = e.title !== 'PT', full = W.every((d) => inJob(e, d) && !over(d));
     W.forEach((d, i) => { const x = wk(cs[i]) && def(e, cs[i]); if (x) { h += len(x) / 60; days++; if (cs[i] === '晚') late++; if (i > 4) end++; if (X.hols[d]) hol++; if (x.b1 - x.s > 240 || x.e - x.b2 > 240) err.push(md(d) + ' ' + e.name + ' 連續工作超過 4 小時沒有休息'); } else if (wk(cs[i])) err.push(md(d) + ' 找不到' + e.name + '的' + cs[i] + '班時間'); if ('補國假'.indexOf(cs[i]) > -1 && cs[i]) paid += 8; });
     if (ft && full) { ['例', '休'].forEach((c) => { if (cs.indexOf(c) < 0) err.push(e.name + ' 這週沒有' + LB[c]); }); if (h + paid < e.hours) warn.push(e.name + ' 只排 ' + (h + paid) + ' 小時，少於 ' + e.hours + ' 小時，薪水照付'); }
     if (h > 40) err.push(e.name + ' 這週排 ' + h + ' 小時，超過 40 小時'); else if (e.hours && h > e.hours) warn.push(e.name + ' 這週 ' + h + ' 小時，比約定的 ' + e.hours + ' 小時多 ' + (h - e.hours) + ' 小時');
@@ -309,12 +311,12 @@ const src = (w) => w.latest && w.latest.status !== '已核准' ? w.latest.cells 
 // 還沒送出的修改存在這支手機；這一週有新版本時就不用舊草稿
 function draft(){ const w = week(); try { const d = JSON.parse(LS.get(dkey(w)) || 'null'); if (d && d.seen === (w.latest ? w.latest.id : '')) return d; } catch(e){} return { seen: w.latest ? w.latest.id : '', cells: JSON.parse(JSON.stringify(src(w))), note: w.latest && w.latest.status === '已退回' ? w.latest.note : '', agree: false }; }
 function saveDraft(d){ LS.set(dkey(week()), JSON.stringify(d)); } function delDraft(){ const w = week(); LS.del(dkey(w)); saveDraft({ seen: w.latest ? w.latest.id : '', cells: JSON.parse(JSON.stringify(ref(w))), note: '', agree: false }); }
-const check = (cells) => schCheck({ week: week().week, cells, eff: S.C.eff, fin: S.C.fin, emps: S.C.emps, defs: S.C.defs, need: S.C.need, hols: S.C.hols, busy: S.C.busy, leave: S.C.leave || {}, add: addDay });
+const check = (cells) => schCheck({ week: week().week, cells, eff: S.C.eff, fin: S.C.fin, emps: S.C.emps, defs: S.C.defs, need: S.C.need, hols: S.C.hols, busy: S.C.busy, leave: S.C.leave || {}, end: S.C.end || '', add: addDay });
 function diffs(a, b){ const o = []; days(week().week).forEach((d) => S.C.emps.forEach((e) => { const x = (a[d] || {})[e.id] || '', y = (b[d] || {})[e.id] || ''; if (x !== y) o.push({ d, id: e.id, t: md(d) + ' ' + e.name + '：' + (NAME[y] || '沒有班') + ' → ' + (NAME[x] || '沒有班') }); })); return o; }
 function state(w){ const l = w.latest; if (l && l.status === '待核准') return [w.final ? '換班待核准' : '待核准', 'w']; if (l && l.status === '已退回') return [w.final ? '換班被退回' : '已退回', 'r']; return w.final ? ['最終班表', 'g'] : ['還沒送出', '']; }
 function weekBar(f){ return `<div class="wks">${S.C.weeks.map((w) => `<button class="wk ${w === week() ? 'on' : ''}" aria-pressed="${w === week()}" data-a="wk" data-v="${w.week}">${sd(w.week)}–${sd(addDay(w.week,6))}<small>${f(w)}</small></button>`).join('')}</div>`; }
 function grid(w, cells, o){ const E = S.C.emps; return `<div class="grid" style="--n:${E.length}"><span></span>${E.map((e) => `<span class="h">${esc(e.name)}</span>`).join('')}${days(w.week).map((d) => { const wd = new Date(d + 'T12:00:00Z').getUTCDay(), hol = S.C.hols[d];
-    return `<span class="d ${wd % 6 ? '' : 'we'}">${sd(d)} ${WD[wd]}${hol ? '<small>' + esc(hol) + '</small>' : ''}</span>` + E.map((e) => { const c = (cells[d] || {})[e.id] || '', x = defOf(e, c), tag = o.edit && !(w.final && d < S.C.today) ? 'button' : 'span';
+    return `<span class="d ${wd % 6 ? '' : 'we'}">${sd(d)} ${WD[wd]}${hol ? '<small>' + esc(hol) + '</small>' : ''}</span>` + E.map((e) => { const c = (cells[d] || {})[e.id] || '', x = defOf(e, c), tag = o.edit && !(w.final && d < S.C.today) && !(S.C.end && d > S.C.end) ? 'button' : 'span';
       return `<${tag} class="c k${esc(c)} ${o.ch && o.ch.some((z) => z.d === d && z.id === e.id) ? 'ch' : ''}" ${tag === 'button' ? `data-a="cell" data-v="${d}|${esc(e.id)}" aria-label="${md(d)} ${esc(e.name)} ${NAME[c] || '沒有班'}，修改"` : ''}>${c ? SHORT[c] : S.C.busy[d + '|' + e.id] ? '' : '–'}${x ? `<small>${h1(x.s)}–${h1(x.e)}</small>` : ''}${S.C.busy[d + '|' + e.id] ? '<small style="color:#A33B1C">不能上</small>' : ''}${x && (S.C.leave || {})[d + '|' + e.id] === 'ok' ? '<small style="color:#A33B1C"><b>已請假</b></small>' : ''}</${tag}>`; }).join(''); }).join('')}</div>`; }
 function rest(){ return `<div class="key">${[...new Set(S.C.defs.map((x) => (x.code === '早' ? '早班' : '晚班' + (x.pt ? '（PT）' : '')) + ' 中間休息 ' + h1(x.b1) + '–' + h1(x.b2)))].map((t) => '<span>' + esc(t) + '</span>').join('')}</div>`; }
 function checkCard(k, ok){ return (k.err.length ? `<div class="note r"><b>有 ${k.err.length} 項要先改，才能送出</b><ul class="ul">${k.err.map((t) => '<li>' + esc(t) + '</li>').join('')}</ul></div>` : `<div class="note g"><b>檢查通過${ok || ''}</b><span>人數、休息、例假和連續上班天數都符合</span></div>`) + (k.warn.length ? `<div class="note w"><b>要留意，但可以送出</b><ul class="ul">${k.warn.map((t) => '<li>' + esc(t) + '</li>').join('')}</ul></div>` : ''); }
@@ -329,7 +331,7 @@ function vSch(){ if (!S.C) return wait1(); const w = week(), l = w.latest, [st, 
   h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>${sd(w.week)}–${sd(addDay(w.week,6))}</h2><i class="tag ${col}">${st}</i></div>
     ${w.final && !pend ? `<p class="sub">${esc(w.final.by)}${w.final.proxy ? '（代理）' : ''} ${esc(w.final.doneAt.slice(5).replace('-','/'))} 核准</p>` : pend ? `<p class="sub">${esc(l.from)} ${esc(l.at.slice(5).replace('-','/'))} 送出，等 ${esc(S.C.approver)} 核准</p>` : `<p class="sub" ${late ? 'style="color:#A33B1C;font-weight:700"' : ''}>${late ? '已經超過送出期限 ' + md(due) : md(due) + ' 前送出，' + md(due2) + ' 前核准'}</p>`}
     ${pend && l.note ? `<p><b>店長說明：</b>${esc(l.note)}</p>` : ''}
-    ${grid(w, cells, { edit: ed, ch: df })}${rest()}${ed ? '<p class="sub">點格子就能改。改過的會有橘色框。</p>' : df.length ? '<p class="sub">橘色框是和' + (pend && w.final ? '目前最終班表' : '基準表') + '不同的地方。</p>' : ''}</div>`;
+    ${grid(w, cells, { edit: ed, ch: df })}${S.C.end && S.C.end < addDay(w.week, 6) ? '<p class="sub"><b>' + md(S.C.end) + ' 是最後一天，之後不排班。</b></p>' : ''}${rest()}${ed ? '<p class="sub">點格子就能改。改過的會有橘色框。</p>' : df.length ? '<p class="sub">橘色框是和' + (pend && w.final ? '目前最終班表' : '基準表') + '不同的地方。</p>' : ''}</div>`;
   if (l && l.status === '已退回') h = h.replace('</div><div class="card">', `</div><div class="note r"><b>${esc(l.by)}${l.proxy ? '（代理）' : ''} 退回了${w.final ? '換班' : '這份班表'}</b><span>${esc(l.reply)}</span>${w.final && !S.edit ? '<span>原本的最終班表照舊有效。</span>' : ''}</div><div class="card">`);
   const gp = w.final && !pend && !ed ? days(w.week).filter((d) => d >= S.C.today).flatMap((d) => S.C.emps.filter((e) => defOf(e, (cells[d] || {})[e.id]) && (S.C.leave || {})[d + '|' + e.id] === 'ok').map((e) => md(d) + ' ' + e.name + '（' + SHORT[cells[d][e.id]] + '班）')) : [];
   if (gp.length) h += `<div class="note r"><b>已請假，還沒找人代班</b><span>${gp.map(esc).join('、')}</span>${bs ? '' : '<span>請按下面的「要換班」：請假的人改成「請假」，再讓代班的人上那一班。</span>'}</div>`;
