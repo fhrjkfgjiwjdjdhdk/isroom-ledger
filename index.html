@@ -873,7 +873,7 @@ const bigBtn = (d) => d === 'in'
   ? `<button type="button" class="bigb in" data-a="pg" data-v="in"><i>＋</i><span><b>收到錢</b><small>賣東西、課程、品牌合作、撥款、匯款</small></span></button>`
   : `<button type="button" class="bigb out" data-a="pg" data-v="out"><i>－</i><span><b>付錢出去</b><small>帳單、進貨、運費、繳稅、付品牌</small></span></button>`;
 
-const APP_VER = '2026-12-31c（出勤和帳本切換不用重新連線、登入失敗會說明原因、專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
+const APP_VER = '2026-12-31d（Essen、Esme 也能從帳本進出勤、出勤和帳本切換不用重新連線、登入失敗會說明原因、專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
 // 12/29：Essen 首頁只看還款狀態（Esme 自己按），不放按鈕
 function loanStatus(){
   const L = S.B.loans || []; if (!L.length) return '';
@@ -1970,27 +1970,30 @@ function renderSet(){
 
 /* ───────── 出勤：疊在帳本上面打開，回帳本時不用重新連線 ───────── */
 function attFrame(){
-  if (S.att && S.attUser === S.user) return S.att; if (S.att) S.att.remove();
+  if (S.att && S.attUser === S.user) return S.att; if (S.att) S.att.remove(); S.attN = 0;
   const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:50;display:none;background:var(--deep);padding-top:env(safe-area-inset-top)';
   const f = document.createElement('iframe'); f.src = 'attendance.html?from=ledger'; f.title = '專櫃出勤'; f.allow = 'geolocation; clipboard-write'; f.style.cssText = 'display:block;width:100%;height:100%;border:0;background:#EAF0F4;border-bottom:env(safe-area-inset-bottom) solid #fff';
   d.appendChild(f); document.body.appendChild(d); S.att = d; S.attUser = S.user; return d;
 }
+// 選單的「出勤」：有待核准的修正申請就顯示數字
+const attTab = () => `<button data-a="att"><i></i><span>出勤<b id="attn" style="${S.attN ? '' : 'display:none;'}margin-left:3px;background:#C8642E;color:#fff;border-radius:99px;font-size:12px;padding:1px 7px">${S.attN || ''}</b></span></button>`;
 function openAtt(){ const old = !!S.att && S.attUser === S.user, d = attFrame(); d.style.display = 'block'; document.body.style.overflow = 'hidden'; history.pushState({ att: 1 }, ''); if (old) d.firstChild.contentWindow.postMessage('att-open', location.origin); }
 function hideAtt(){ if (S.att) S.att.style.display = 'none'; document.body.style.overflow = ''; }
 window.addEventListener('popstate', hideAtt);   // 手機往回滑也是回帳本
-window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'att-close') { if (history.state && history.state.att) history.back(); else hideAtt(); } });
+window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && typeof e.data.attN === 'number') { S.attN = e.data.attN; const b = $('#attn'); if (b) { b.textContent = S.attN || ''; b.style.display = S.attN ? '' : 'none'; } return; }
+  if (e.origin === location.origin && e.data === 'att-close') { if (history.state && history.state.att) history.back(); else hideAtt(); } });
 
 /* ───────── 主繪製 ───────── */
 function render(){
   const app = $('#app');
   const ae = document.activeElement; const fid = ae && ae.id && ae.type !== 'date' ? ae.id : ''; const sel = fid && ae.selectionStart !== undefined ? [ae.selectionStart, ae.selectionEnd] : null;
   $('#who').textContent = S.B ? '記帳人：' + S.user + (S.stale ? '　・更新中…' : '') : '';
-  if (S.B && role() === 'counter') { $('#nav').style.gridTemplateColumns = '1fr 1fr 1fr 1fr'; $('#nav').innerHTML = [['add', '今日銷售'], ['disp', '展示品'], ['count', '盤點']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('') + '<button data-a="att"><i></i>出勤</button>'; app.innerHTML = S.tab === 'set' ? renderSet() : S.tab === 'count' ? counterCount() : S.tab === 'disp' ? counterDisp() : counterHome(); return; }
+  if (S.B && role() === 'counter') { $('#nav').style.gridTemplateColumns = '1fr 1fr 1fr 1fr'; $('#nav').innerHTML = [['add', '今日銷售'], ['disp', '展示品'], ['count', '盤點']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('') + attTab(); app.innerHTML = S.tab === 'set' ? renderSet() : S.tab === 'count' ? counterCount() : S.tab === 'disp' ? counterDisp() : counterHome(); return; }
   // 12/31：已經登入過、正在連線時，不再顯示登入表單
   if (!S.B && S.wait && S.tab !== 'set') { $('#nav').innerHTML = ''; app.innerHTML = S.wait === 'err' ? `<div class="card"><h3>還沒連上</h3><p style="margin:0">${esc(S.waitErr)}</p><button type="button" class="save" data-a="reboot">再試一次</button><button type="button" class="ghost" data-a="tab" data-v="set">檢查連線設定</button></div>` : `<div class="card"><h3>${esc(S.user)}，正在連線…</h3><p class="lab" style="margin:0">通常要幾秒鐘，不用重新登入。</p></div>`; return; }
   const tabs = [['add', '記一筆'], ['list', '明細'], ['stock', '庫存'], ['report', '月報']];
-  $('#nav').style.gridTemplateColumns = 'repeat(' + tabs.length + ',1fr)';
-  $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('');
+  $('#nav').style.gridTemplateColumns = 'repeat(' + (tabs.length + (S.B ? 1 : 0)) + ',1fr)';
+  $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><i></i>${l}</button>`).join('') + (S.B ? attTab() : '');
   if (!S.B || S.tab === 'set') app.innerHTML = renderSet();
   else if (S.tab === 'add') app.innerHTML = renderAdd();
   else if (S.tab === 'list') app.innerHTML = renderList();
@@ -2337,7 +2340,7 @@ async function boot(keepForms, keepPB){
 async function start(){
   S.wait = 'ing'; render();
   for (let i = 0; ; i++) {
-    try { await boot(true, true); S.wait = ''; if (S.B.perm === '專櫃') setTimeout(attFrame, 300); break; }   // 先在背景準備好出勤頁
+    try { await boot(true, true); S.wait = ''; if (S.B.perm === '專櫃' || LS.get('att_url')) setTimeout(attFrame, 300); break; }   // 先在背景準備好出勤頁
     catch(e){ const net = /fetch|load failed|network|連線失敗/i.test(e.message); if (net && i < 1) { await new Promise((r) => setTimeout(r, 1000)); continue; }
       S.stale = false; if (S.B) { toast(e.message); S.wait = ''; } else if (net) { S.wait = 'err'; S.waitErr = loginWhy(e.message); } else { S.wait = ''; S.loginErr = loginWhy(e.message); S.tab = 'set'; } break; }
   }
