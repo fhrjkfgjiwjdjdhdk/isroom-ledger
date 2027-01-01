@@ -873,7 +873,7 @@ const bigBtn = (d) => d === 'in'
   ? `<button type="button" class="bigb in" data-a="pg" data-v="in"><i>＋</i><span><b>收到錢</b><small>賣東西、課程、品牌合作、撥款、匯款</small></span></button>`
   : `<button type="button" class="bigb out" data-a="pg" data-v="out"><i>－</i><span><b>付錢出去</b><small>帳單、進貨、運費、繳稅、付品牌</small></span></button>`;
 
-const APP_VER = '2026-12-31e（ASA 扣抵借款修復、專櫃獎金按月留底、Essen、Esme 也能從帳本進出勤、出勤和帳本切換不用重新連線、登入失敗會說明原因、專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
+const APP_VER = '2027-01-01a（專櫃獎金新版說明；ASA 扣抵借款修復、專櫃獎金按月留底、Essen、Esme 也能從帳本進出勤、出勤和帳本切換不用重新連線、登入失敗會說明原因、專櫃選單加「出勤」入口、Essen 首頁還款只看狀態、版本移到 Essen 首頁、句號分期表、Esme 撥款給自己、借款還款改走個人帳戶、創業借款還款、展示品打破要選是誰、專櫃展示品一頁多選、專櫃展示品、iPhone 縮放歸位、盤點拿掉數量不符、差異原因必填、異常寄信、每日盤點、快沒貨 20、打折快速算、高雄義享專櫃：專櫃帳號、盤點、快沒貨提醒、櫃上庫存、獎金新制）';   // 12/29：版本說明只放在 Essen 首頁最下面（設定頁會給櫃檯人員看）
 // 12/29：Essen 首頁只看還款狀態（Esme 自己按），不放按鈕
 function loanStatus(){
   const L = S.B.loans || []; if (!L.length) return '';
@@ -1817,7 +1817,7 @@ function counterCard(s){
     <div class="kv s"><span>團績獎金池</span><span>$${fmt(c.teamPool)}</span></div>
     <div class="otab" style="grid-template-columns:1.3fr 1fr .8fr .8fr .9fr;font-size:13px"><b>人員</b><b style="text-align:right">個人業績</b><b style="text-align:right">個績</b><b style="text-align:right">團績</b><b style="text-align:right">合計</b>
       ${c.rows.map((r) => `<span>${esc(r.name)}<small style="color:var(--sub)">${r.hours ? '・週 ' + r.hours + 'h' : ''}</small></span><span style="text-align:right">$${fmt(r.sales)}</span><span style="text-align:right">$${fmt(r.indiv)}</span><span style="text-align:right">$${fmt(r.team)}</span><b style="text-align:right">$${fmt(r.bonus)}</b>`).join('')}</div>
-    <small style="color:var(--sub);line-height:1.6">新制：專櫃月營業額未滿 20 萬，個績 0.5%、團績 0；20–30 萬，個績 1%、團績 0.5%；超過 30 萬的部分，個績 2%、團績 1%。個績照每個人自己賣的金額比例分，團績照每週工時分。${c.kept ? '這個月用的是當時留底的人員和工時，要更正請改試算表「專櫃獎金紀錄」。' : '比例和人員在試算表「設定」的「專櫃人員」「專櫃個績級距」「專櫃團績級距」改。'}</small></div>`;
+    <small style="color:var(--sub);line-height:1.6">個績是自己賣的金額 × 2%，不設門檻。團績看整櫃當月營業額：未滿 50 萬沒有，50–80 萬 0.5%，超過 80 萬的部分 1%，照每週工時分。${c.kept ? '這個月用的是當時留底的人員和工時，要更正請改試算表「專櫃獎金紀錄」。' : '比例和人員在試算表「設定」的「專櫃人員」「專櫃個績級距」「專櫃團績級距」改。'}</small></div>`;
 }
 function histCard(){
   const h = S.hist, p = prod(h.id), full = p.cat === '正裝';
